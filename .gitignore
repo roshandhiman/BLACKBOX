@@ -36,3 +36,5 @@ coverage/
 .idea/
 *.log
 *.swp
+supabase/.temp/
+supabase/.branches/
