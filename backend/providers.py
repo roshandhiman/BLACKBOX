@@ -93,6 +93,16 @@ def perform(agent, task, skill, prior):
             for r in prior
         ],
     }
+    if task.get("guidance") and not task.get("discussion"):
+        context["owner_feedback"] = task["guidance"]
+        instruction += " Consider owner feedback as suggestions only. Follow the map, assigned goal and required format."
+    if (
+        skill == "Audit"
+        and task.get("fallback", {}).get("run") == task.get("run")
+        and task.get("fallback")
+    ):
+        context["what_if_backup"] = task["fallback"]
+        instruction += " Also explain when to switch to the backup, keeping the current fastest route in path."
     if task.get("coaching"):
         context["previous_draft"] = task["coaching"]
         instruction += " The owner requested rework. Re-evaluate the prior draft independently. State what you corrected or confirmed against the current brief."

@@ -343,3 +343,23 @@ def test_discussion_and_isolated_exercises(client, votes, outcome):
     for mode in ("identity", "quality", "reviews"):
         assert client.post(path + "/exercise/" + mode).json()["blocked"]
     assert client.get(BASE).json()["agents"] == data["agents"]
+
+
+def test_guided_team(client):
+    team_setup(client)
+    task = client.post(BASE + "/delivery").json()
+    path = BASE + "/tasks/" + task["id"]
+    with patch.object(ws, "perform", side_effect=solve) as worker:
+        assert client.post(path + "/run", json={"guided": True}).is_success
+        for stage in ("Dispatch", "Audit", "Guest review"):
+            current = client.get(BASE).json()["tasks"][0]
+            assert current["status"] == "Paused" and current["checkpoint"] == stage
+            assert client.post(
+                path + "/resume", json={"note": "Compare travel times"}
+            ).is_success
+        final = client.get(BASE).json()["tasks"][0]
+        assert final["status"] == "Review"
+        assert worker.call_args_list[1].args[1]["guidance"] == "Compare travel times"
+        assert final["fallback"]["path"] != final["history"][1]["path"]
+        assert len(final["sessions"]) == 4
+        assert worker.call_count == 7

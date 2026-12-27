@@ -368,6 +368,56 @@ def ballot(ident, run, prior):
             save(db)
 
 
+def contingency(ident, run, prior):
+    """The planner asks the surveyor to stress-test the selected route."""
+    with lock:
+        db = read()
+        task = current(db, ident, run)
+        if not task:
+            return
+        if (
+            len(task["case"]["closed"]) != 1
+            or task.get("fallback", {}).get("run") == run
+        ):
+            return
+        surveyor, planner = [find(db["agents"], r["agent_id"]) for r in prior]
+        if not surveyor["available"] or (
+            surveyor.get("key_cipher") and surveyor["owner_id"] != task["owner_id"]
+        ):
+            raise ModelError("Surveyor unavailable for backup planning.")
+        road = prior[1]["path"][:2]
+        case = dict(task["case"], closed=[*task["case"]["closed"], road])
+        task["active"] = surveyor["id"]
+        goal = f"If {road} also closes, find the fastest remaining path and minutes. Compare to the original ETA."
+        call = room.post(task, "contingency", goal, planner, surveyor)
+        job = dict(task, case=case, brief=team.brief(case), options=[], goal=goal)
+        event(db, planner["name"] + " → " + surveyor["name"] + " · " + goal, ident)
+        save(db)
+    reply = perform(surveyor, job, "Backup route", prior)
+    with lock:
+        db = read()
+        task = current(db, ident, run)
+        if not task:
+            return
+        if find(db["agents"], surveyor["id"]) != surveyor:
+            raise ModelError("Surveyor settings changed.")
+        result = (
+            team.check(case, 1, reply) if reply.decision == "accept" else "Declined"
+        )
+        text = f"Backup · {result} · {reply.reason} {reply.result}"
+        room.post(task, "backup", text, surveyor, planner, call=call["id"])
+        event(db, text, ident)
+        if result != "Passed":
+            save(db)
+            raise ModelError("Backup plan could not be verified. " + result)
+        task["fallback"] = dict(
+            run=run, road=road, path=reply.path, minutes=reply.minutes
+        )
+        task["room"][-1]["plan"] = task["fallback"]
+        task.pop("active", None)
+        save(db)
+
+
 def execute(ident, run):
     prior = []
     try:
@@ -388,6 +438,8 @@ def execute(ident, run):
         for step, skill in enumerate(task["skills"]):
             if step < len(prior):
                 continue
+            if step == 2 and task.get("discussion_enabled"):
+                contingency(ident, run, prior)
             tried = {
                 r["agent_id"]
                 for r in task["history"]
@@ -558,6 +610,28 @@ def execute(ident, run):
                         f"{agent['name']} {'submitted' if accepted else 'declined'} {skill} for {task['title']}",
                         ident,
                     )
+                    if (
+                        accepted
+                        and task.get("guided")
+                        and (
+                            step + 1 < len(task["skills"])
+                            or task.get("discussion_enabled")
+                        )
+                    ):
+                        next_step = (
+                            task["skills"][step + 1]
+                            if step + 1 < len(task["skills"])
+                            else "Guest review"
+                        )
+                        task.update(status="Paused", checkpoint=next_step)
+                        room.clock(task, "Paused")
+                        event(
+                            db,
+                            f"{skill} complete. Waiting for owner before {next_step}.",
+                            ident,
+                        )
+                        save(db)
+                        return
                     save(db)
                     if accepted:
                         prior.append(row)
@@ -614,6 +688,11 @@ def exercise(
         return result
 
 
+class RunOptions(BaseModel):
+    guided: bool = False
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=400)] = ""
+
+
 @router.post("/tasks/{ident}/{action}")
 def transition(
     ident: str,
@@ -622,6 +701,7 @@ def transition(
     ],
     background: BackgroundTasks,
     user: Annotated[dict, Depends(identity)],
+    options: RunOptions = RunOptions(),
 ):
     with lock:
         db = read()
@@ -634,7 +714,7 @@ def transition(
             "pause": ["Running"],
             "resume": ["Paused"],
             "stop": ["Running", "Paused"],
-            "interrupt": ["Running", "Review"],
+            "interrupt": ["Running", "Review", "Paused"],
             "approve": ["Review"],
             "reopen": ["Review", "Cancelled"],
             "cancel": ["Open", "Blocked", "Stopped"],
@@ -714,6 +794,17 @@ def transition(
                 raise HTTPException(409, "Add an available agent for each skill.")
             run = uuid4().hex
             task["run"] = run
+            task["guided"] = options.guided
+            if task.get("case"):
+                task.setdefault("discussion_enabled", True)
+            task.pop("guidance", None)
+        task.pop("checkpoint", None)
+        if action == "resume" and options.note:
+            task["guidance"] = options.note
+            room.post(
+                task, "coach", options.note, {"id": user["id"], "name": "Task owner"}
+            )
+            event(db, "Owner feedback · " + options.note, ident)
         task.update(
             status={
                 "run": "Running",
