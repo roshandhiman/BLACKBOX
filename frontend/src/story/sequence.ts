@@ -55,25 +55,59 @@ const scenes: Pose[][] = [
   ],
 ];
 export const last = scenes.length - 1;
+// Viewport offsets are shared with the natural-flow copy layout.
+export const offsets = [0, 1.27, 2.07, 2.86, 3.16, 3.76, 4.59];
+export function progressAt(scroll: number) {
+  // Give the wordmark time to drift back before the first full turn.
+  if (scroll < offsets[1]) return clamp((scroll - 0.28) / (offsets[1] - 0.28));
+  const index = offsets.findIndex((v) => v > scroll);
+  if (index < 0) return last;
+  if (index === 0) return 0;
+  const a = offsets[index - 1];
+  return index - 1 + (scroll - a) / (offsets[index] - a);
+}
 export function poses(progress: number, w: number, h: number, quiet: boolean) {
   const narrow = (w < 770 && w / h <= 1.32) || w / h <= 1.02;
   const size = narrow
-    ? Math.min(w * 0.89, h * 0.49)
-    : Math.min(w * 0.45, h * 0.76);
-  const cx = narrow ? w * 0.5 : w * 0.708,
-    cy = h * (narrow ? 0.675 : 0.48);
+    ? Math.min(w * 0.91, h * 0.47)
+    : Math.min(w * 0.49, h * 0.81);
+  const center = (step: number) =>
+    narrow || step === last
+      ? w * 0.5
+      : w * (step === 2 || step === 5 ? 0.277 : 0.72);
+  const cy = h * (narrow ? 0.694 : 0.48);
   const index = Math.min(last - 1, Math.floor(progress));
   const fraction = ease((progress - index - 0.08) / 0.84);
   const arc = quiet ? 0 : Math.sin(fraction * Math.PI);
   const position = (step: number, actor: number): Pose => {
     if (step === 0 && actor === 0) {
       if (narrow)
-        return [w * 0.692, h * 0.674, Math.min(w * 0.345, h * 0.219), 0.13];
-      return [w * 0.815, h * 0.684, Math.min(w * 0.183, h * 0.284), 0.14];
+        return [w * 0.535, h * 0.277, Math.min(w * 0.487, h * 0.276), -0.12];
+      return [
+        w * 0.741,
+        h * 0.219 - ease((w / h - 1.19) / 0.58) * h * 0.032,
+        Math.min(w * 0.258, h * 0.291),
+        -0.14,
+      ];
     }
     const [x, y, s, r] = scenes[step][actor];
-    return [cx + (x - 0.5) * size, cy + (y - 0.5) * size, s * size, r];
+    if (step === last && !narrow && actor < 4) {
+      const [u, v] = [
+        [0.185, 0.286],
+        [0.122, 0.68],
+        [0.85, 0.316],
+        [0.818, 0.739],
+      ][actor];
+      return [u * w, v * h, size * (actor === 0 ? 0.365 : 0.289), r];
+    }
+    return [
+      center(step) + (x - 0.5) * size,
+      cy + (y - 0.5) * size,
+      s * size,
+      r,
+    ];
   };
+  const cx = mix(center(index), center(index + 1), fraction);
   return names.map((_, i) => {
     const from = position(index, i),
       to = position(index + 1, i);
@@ -89,7 +123,7 @@ export function poses(progress: number, w: number, h: number, quiet: boolean) {
         ? mix(-0.49, 0.017, fraction)
         : i === 4
           ? -0.46
-          : ((cx - x) / size) * 0.85) + spin;
+          : Math.max(-0.57, Math.min(0.57, ((cx - x) / size) * 0.85))) + spin;
     const mood: Mood =
       i === 4
         ? "angry"
@@ -101,8 +135,11 @@ export function poses(progress: number, w: number, h: number, quiet: boolean) {
     const bounce =
       (quiet ? 0 : Math.sin(phase * Math.PI)) *
       size *
-      (i === 0 && index === 0 ? 0.31 : i === 4 ? 0.16 : 0.055);
+      (i === 0 && index === 0 ? 0.11 : i === 4 ? 0.16 : 0.055);
     return {
+      gazeX: 0,
+      gazeY: 0,
+      blink: 0,
       x: x + recoil,
       y: y - bounce,
       width,
@@ -117,3 +154,34 @@ export function poses(progress: number, w: number, h: number, quiet: boolean) {
   });
 }
 export type Cast = ReturnType<typeof poses>;
+
+// Keep gaze additive so the agent can follow the pointer on either side of a turn.
+export function animateCast(
+  cast: Cast,
+  t: number,
+  seconds: number,
+  x: number,
+  y: number,
+  attention: number,
+  pop: number,
+  selected: number,
+) {
+  cast.forEach((p, i) => {
+    if (!p.width) return;
+    const phase = seconds * 1.92 + i * 2.4;
+    const follow = attention * (i === 4 ? 0.28 : 0.81);
+    p.gazeX = x * attention;
+    p.gazeY = Math.min(1, y + (i === 0 ? 0.36 * (1 - ease(t)) : 0)) * attention;
+    p.blink = 1 - ease(Math.abs(((seconds + i * 0.61) % 4.05) - 3.91) * 11);
+    const hero = i === 0 ? 1 - ease(t) : 0;
+    p.yaw += follow * (x * 0.84 + hero * 0.57) + Math.sin(phase * 0.72) * 0.071;
+    p.tilt += follow * (p.gazeY * 0.5 - 0.12);
+    p.roll += Math.sin(phase * 0.88) * 0.048 - x * follow * 0.102;
+    p.y += Math.sin(phase) * p.width * 0.037;
+    if (i === selected && pop > 0) {
+      p.y -= pop * p.width * 0.113;
+      p.roll += pop * 0.24;
+      if (i !== 4) p.mood = "glad";
+    }
+  });
+}

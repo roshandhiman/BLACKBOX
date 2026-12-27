@@ -10,7 +10,7 @@ import {
 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
-export const colors = ["#ff6923", "#48d9b0", "#a897ff", "#ffba43", "#fb262e"];
+export const colors = ["#8935ff", "#06d4bb", "#ff3988", "#ffac09", "#fb262e"];
 export type Mood = "awake" | "glad" | "alert" | "angry";
 const ink = "#151521";
 export function television(index: number) {
@@ -18,11 +18,11 @@ export function television(index: number) {
   const shell = colors[index];
   const villain = index === 4;
   const screen = villain ? "#23070c" : "#0b0d17";
-  const ivory = villain ? "#ff2636" : "#fff0be";
+  const ivory = villain ? "#ff2636" : "#f6fcff";
   const shellMaterial = new MeshStandardMaterial({
     color: shell,
-    roughness: 0.37,
-    metalness: 0.09,
+    roughness: 0.18,
+    metalness: 0.32,
   });
   function material(color: string, glow = false) {
     if (color === shell && !glow) return shellMaterial;
@@ -104,10 +104,10 @@ export function television(index: number) {
     1.267,
     0.36,
     0.15,
-    villain ? "#4f1419" : "#733619",
+    villain ? "#4f1419" : "#383059",
   );
   box(0, 0.018, 0.399, 1.655, 1.156, 0.34, 0.135, "#20212b");
-  box(0, 0.018, 0.448, 1.575, 1.084, 0.30, 0.105, screen);
+  box(0, 0.018, 0.448, 1.575, 1.084, 0.3, 0.105, screen);
   // Vents, tiny side knobs, floating feet and the rear battery panel.
   box(0, 0, -0.64, 1.32, 0.88, 0.06, 0.03, ink);
   for (let i = 0; i < 6; i++)
@@ -141,6 +141,7 @@ export function television(index: number) {
     ball(tip.x, tip.y, tip.z, 0.125, shell);
     ball(tip.x, tip.y + 0.008, tip.z + 0.076, 0.064, "#ffdda7", true);
   }
+  const eyes: Mesh[] = [];
   const faces = {} as Record<Mood, Group>;
   for (const mood of ["awake", "alert", "glad", "angry"] as const) {
     const face = new Group();
@@ -174,6 +175,7 @@ export function television(index: number) {
           true,
           face,
         );
+        eyes.push(eye);
         if (mood === "angry") eye.rotation.z = sign * 0.47;
       }
       if (mood === "awake" || mood === "glad") {
@@ -214,7 +216,9 @@ export function television(index: number) {
   }
   return {
     body,
-    emotion: (mood: Mood) => {
+    emotion: (mood: Mood, gazeX: number, gazeY: number, blink: number) => {
+      faces[mood].position.set(gazeX * 0.139, -gazeY * 0.117, 0);
+      for (const eye of eyes) eye.scale.y = 1 - blink * 0.93;
       for (const [key, group] of Object.entries(faces))
         group.visible = key === mood;
     },
