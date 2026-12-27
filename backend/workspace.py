@@ -1,9 +1,6 @@
-"""Single-operator prototype. Replace the file store with Supabase before multi-user access."""
+"""Single-operator prototype. Supabase-backed demo. Keep access on loopback."""
 
-import json
-import os
 from datetime import UTC, datetime
-from pathlib import Path
 from threading import RLock
 from typing import Annotated, Literal
 from uuid import uuid4
@@ -11,9 +8,9 @@ from uuid import uuid4
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
-from .providers import MODELS, ModelError, Provider, perform, providers
+from .providers import MODELS, ModelError, perform, providers
+from .supabase import load
 
-store = Path(".local/workspace.json")
 lock = RLock()
 running = set()
 
@@ -46,7 +43,7 @@ class Profile(BaseModel):
 class Agent(Profile):
     name: str = Field(min_length=2, max_length=48)
     instructions: str = Field(min_length=5, max_length=1600)
-    provider: Provider
+    owner_id: str | None = None
     available: bool = True
 
 
@@ -67,17 +64,11 @@ def event(db, message, task=None):
 
 
 def save(db):
-    store.parent.mkdir(parents=True, exist_ok=True)
-    tmp = store.with_suffix(".tmp")
-    tmp.write_text(json.dumps(db))
-    os.chmod(tmp, 0o600)
-    tmp.replace(store)
+    db.persist()
 
 
 def read():
-    if not store.exists():
-        return {"agents": [], "tasks": [], "events": []}
-    db = json.loads(store.read_text())
+    db = load()
     for task in db["tasks"]:
         if task["status"] == "Running" and task["run"] not in running:
             task.update(
@@ -110,7 +101,11 @@ def workspace():
         db = read()
         for t in db["tasks"]:
             t["matches"] = [[a["id"] for a in eligible(db, s)] for s in t["skills"]]
-        return dict(**db, providers=providers())
+            for row in t["history"]:
+                row.pop("model", None)
+        for a in db["agents"]:
+            a.pop("provider", None)
+        return {key: db[key] for key in ("agents", "profiles", "tasks", "events")}
 
 
 @router.post("/agents")
@@ -125,13 +120,22 @@ def register(agent: Agent, ident: str | None = None):
             raise HTTPException(409, "An agent already has that name.")
         if ident:
             item = find(db["agents"], ident)
-            item.update(agent.model_dump())
+            if agent.owner_id is not None and agent.owner_id != item["owner_id"]:
+                raise HTTPException(409, "Changing ownership is not supported.")
+            item.update(agent.model_dump(exclude={"owner_id"}))
         else:
-            item = dict(id=uuid4().hex, created=now(), **agent.model_dump())
+            find(db["profiles"], agent.owner_id)
+            configured = [p["name"] for p in providers() if p["configured"]]
+            if not configured:
+                raise HTTPException(503, "No AI credentials configured.")
+            selected = configured[len(db["agents"]) % len(configured)]
+            item = dict(
+                id=uuid4().hex, created=now(), provider=selected, **agent.model_dump()
+            )
             db["agents"].insert(0, item)
         event(db, ("Updated " if ident else "Registered ") + agent.name)
         save(db)
-        return item
+        return {k: v for k, v in item.items() if k != "provider"}
 
 
 @router.post("/tasks")

@@ -1,12 +1,11 @@
-export interface Provider {
-  name: string;
-  model: string;
-  configured: boolean;
+export interface Person {
+  id: string;
+  display_name: string;
 }
 export interface Agent {
   id: string;
   name: string;
-  provider: string;
+  owner_id: string;
   instructions: string;
   skills: string[];
   available: boolean;
@@ -20,7 +19,7 @@ export interface Work {
   decision: "accept" | "decline";
   reason: string;
   result: string;
-  model: string;
+
   created: string;
 }
 export interface Task {
@@ -45,7 +44,7 @@ export interface Workspace {
   agents: Agent[];
   tasks: Task[];
   events: Log[];
-  providers: Provider[];
+  profiles: Person[];
 }
 export async function api<T>(
   path = "",
@@ -57,7 +56,7 @@ export async function api<T>(
     headers: { "X-Blackbox": "workspace", "Content-Type": "application/json" },
     body: body ? JSON.stringify(body) : undefined,
     cache: "no-store",
-    signal: AbortSignal.timeout(9000),
+    signal: AbortSignal.timeout(30000),
   });
   if (!response.ok) {
     const problem = await response.json().catch(() => null);

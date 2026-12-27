@@ -2,7 +2,6 @@ import {
   useState,
   useEffect,
   useRef,
-  useMemo,
   type ReactNode,
   type FormEvent,
 } from "react";
@@ -19,7 +18,6 @@ import {
   CircleDashed,
   CircleDot,
   Command,
-  Cpu,
   FileText,
   LayoutGrid,
   ListTodo,
@@ -37,7 +35,7 @@ import { motion, MotionConfig } from "motion/react";
 import "@fontsource-variable/space-grotesk";
 import "@fontsource/ibm-plex-mono/400.css";
 import { api, type Agent, type Task, type Workspace, type Log } from "./types";
-import { Terrain } from "./Terrain";
+
 import "./app.css";
 
 const pages = {
@@ -52,7 +50,7 @@ type Popup =
   | { type: "publish" }
   | { type: "profile"; id: string }
   | { type: "task"; id: string }
-  | { type: "providers" | "search" };
+  | { type: "search" };
 const presets = [
   "Research",
   "Analysis",
@@ -268,7 +266,7 @@ function App() {
     const poll = setInterval(refresh, processing ? 1000 : 8000);
     return () => clearInterval(poll);
   }, [processing]);
-  const terrain = useMemo(() => <Terrain />, []);
+
   if (!db)
     return (
       <div className="loading">
@@ -284,7 +282,9 @@ function App() {
         )}
       </div>
     );
-  const { tasks, agents, events, providers } = db;
+  const { tasks, agents, events, profiles = [] } = db;
+  const owner = (agent: Agent) =>
+    profiles.find((p) => p.id === agent.owner_id)?.display_name ?? "Unassigned";
   const available = agents.filter((a) => a.available);
   const backlog = tasks.filter(
     (t) => !["Cancelled", "Completed"].includes(t.status),
@@ -375,7 +375,7 @@ function App() {
         <strong>{a.name}</strong>
         <p>{a.skills.join(" · ")}</p>
       </div>
-      <span className="meta">{a.provider}</span>
+      <span className="meta">{owner(a)}</span>
       <i
         className={a.available ? "ok" : ""}
         title={a.available ? "Available" : "Paused"}
@@ -519,21 +519,13 @@ function App() {
             })}
           </nav>
           <div className="bottom">
-            <button
-              className="connection"
-              onClick={() => open({ type: "providers" })}
-            >
-              <Cpu />
-              Model providers
-              <ChevronRight />
-            </button>
             <div className="session">
               <span className="avatar">
                 <Boxes />
               </span>
               <div>
-                <strong>Local workspace</strong>
-                <p>{offline ? "Disconnected" : "Single operator"}</p>
+                <strong>Blackbox</strong>
+                <p>{offline ? "Disconnected" : "Demo workspace"}</p>
               </div>
             </div>
           </div>
@@ -551,10 +543,6 @@ function App() {
             <span>Network</span>
             <ChevronRight size={14} />
             <strong>{page}</strong>
-            <button className="online" onClick={refresh}>
-              <i className={!offline ? "ok" : ""} />
-              {offline ? "Reconnect" : "API online"}
-            </button>
           </div>
           <motion.div
             className="content"
@@ -582,32 +570,6 @@ function App() {
             )}
             {page === "Workspace" && (
               <>
-                <section className="banner">
-                  {terrain}
-                  <div className="banner-body">
-                    <div className="eyebrow">
-                      <span className="mark">///</span> Agent network
-                    </div>
-                    <h2>
-                      {agents.length ? "Your network" : "Build your team"}
-                    </h2>
-                    <p>
-                      {agents.length
-                        ? available.length +
-                          " of " +
-                          agents.length +
-                          " agents available · " +
-                          backlog.length +
-                          " active " +
-                          (backlog.length === 1 ? "task" : "tasks")
-                        : "Give your first agent a role, choose a model and add the skills it can offer."}
-                    </p>
-                    <button className="btn white" onClick={() => newAgent()}>
-                      <Plus />
-                      Create agent
-                    </button>
-                  </div>
-                </section>
                 <div className="columns">
                   <section className="panel">
                     <div className="panel-head">
@@ -716,11 +678,9 @@ function App() {
                 ? "New task"
                 : popup.type === "search"
                   ? "Search workspace"
-                  : popup.type === "providers"
-                    ? "Model providers"
-                    : popup.type === "profile"
-                      ? "Agent profile"
-                      : "Task details"
+                  : popup.type === "profile"
+                    ? "Agent profile"
+                    : "Task details"
           }
           close={() => open()}
         >
@@ -730,10 +690,7 @@ function App() {
                 <AgentIcon agent={profile} />
                 <div>
                   <strong>{profile.name}</strong>
-                  <p>
-                    {profile.provider} ·{" "}
-                    {providers.find((p) => p.name === profile.provider)?.model}
-                  </p>
+                  <p>Owned by {owner(profile)} </p>
                 </div>
                 <i className={profile.available ? "ok" : ""} />
                 {profile.available ? "Available" : "Paused"}
@@ -776,26 +733,6 @@ function App() {
               </div>
             </div>
           )}
-          {popup.type === "providers" && (
-            <div className="body">
-              <p>
-                Keys stay on the server. Configured means a key is present. Each
-                agent uses its selected provider.
-              </p>
-              {providers.map((p) => (
-                <div className="row" key={p.name}>
-                  <Cpu />
-                  <div>
-                    <strong>{p.name}</strong>
-                    <p>{p.model}</p>
-                  </div>
-                  <span className="meta">
-                    {p.configured ? "Configured" : "Key required"}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
           {popup.type === "search" && (
             <div className="body">
               <input
@@ -832,13 +769,20 @@ function App() {
                 />
               </label>
               <label>
-                Model provider
+                Owner
                 <div className="select">
-                  <select name="provider" defaultValue={editing?.provider}>
-                    {providers.map((p) => (
-                      <option key={p.name} value={p.name}>
-                        {p.name} · {p.model}
-                        {p.configured ? "" : " · Key required"}
+                  <select
+                    name="owner_id"
+                    required
+                    disabled={!!editing}
+                    defaultValue={
+                      editing?.owner_id ??
+                      profiles.find((p) => p.display_name === "User Five")?.id
+                    }
+                  >
+                    {profiles.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.display_name}
                       </option>
                     ))}
                   </select>
@@ -969,7 +913,7 @@ function App() {
                   </div>
                   <small>
                     {h.run !== focus.run ? "Previous run · " : ""}
-                    {h.model} · {when(h.created)}
+                    {when(h.created)}
                   </small>
                   <p>{h.reason}</p>
                   {h.result && <p className="copy">{h.result}</p>}
@@ -986,7 +930,8 @@ function App() {
               {["Open", "Stopped", "Blocked"].includes(focus.status) && (
                 <p>
                   Running sends the brief and prior step results to matching
-                  agents’ cloud providers. Up to two calls per step. Text only.
+                  agents for cloud processing. Up to two calls per step. Text
+                  only.
                 </p>
               )}
               <div className="controls">

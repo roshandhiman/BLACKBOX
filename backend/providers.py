@@ -50,7 +50,7 @@ def perform(agent, task, skill, prior):
     name = agent["provider"]
     key = Credentials().key(name)
     if not key:
-        raise ModelError(f"{name} needs an API key.")
+        raise ModelError("Model credentials unavailable.")
     instruction = (
         "You are a text-only worker in BLACKBOX. Only use supplied information. "
         "No tools, browsing, file access or external actions. Never claim actions you did not perform. "
@@ -99,14 +99,12 @@ def perform(agent, task, skill, prior):
             403: "access denied",
             404: "model unavailable",
         }.get(code, "request failed")
-        raise ModelError(f"{name}: {message} ({code}).") from None
+        raise ModelError(f"Model request: {message} ({code}).") from None
     except httpx.TimeoutException:
-        raise ModelError(
-            f"{name} timed out. Rerun the task or change the agent provider."
-        ) from None
+        raise ModelError("The model timed out. Try running the task again.") from None
     except httpx.HTTPError:
-        raise ModelError(f"Could not reach {name}. Check your connection.") from None
+        raise ModelError("Could not reach the model. Check your connection.") from None
     except KeyError, TypeError, IndexError, ValueError:
         raise ModelError(
-            f"{name} returned an incomplete or invalid response."
+            "The model returned an incomplete or invalid response."
         ) from None

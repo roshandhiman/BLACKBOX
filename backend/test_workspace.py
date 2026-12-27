@@ -1,3 +1,4 @@
+from copy import deepcopy
 from unittest.mock import patch
 
 import pytest
@@ -6,13 +7,22 @@ from fastapi.testclient import TestClient
 from backend import workspace as ws
 from backend.main import app
 from backend.providers import Decision, ModelError
+from backend.supabase import Snapshot
 
 BASE = "/api/workspace"
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch):
-    monkeypatch.setattr(ws, "store", tmp_path / "workspace.json")
+def client(monkeypatch):
+    memory = {
+        "profiles": [{"id": "owner", "display_name": "User One"}],
+        "agents": [],
+        "events": [],
+        "tasks": [],
+        "revision": 0,
+    }
+    monkeypatch.setattr(ws, "load", lambda: Snapshot(deepcopy(memory)))
+    monkeypatch.setattr(ws, "save", lambda db: memory.update(deepcopy(dict(db))))
     monkeypatch.setenv("GROQ_API_KEY", "never-expose-test-key")
     monkeypatch.setenv("GEMINI_API_KEY", "never-expose-test-key")
     with TestClient(app, headers={"X-Blackbox": "workspace"}) as c:
@@ -24,7 +34,7 @@ def agent(client, name, skill, available=True):
         BASE + "/agents",
         json={
             "name": name,
-            "provider": "Groq",
+            "owner_id": "owner",
             "skills": [skill],
             "available": available,
             "instructions": "Work with supplied text.",
@@ -102,4 +112,26 @@ def test_boundaries(client):
             json={"title": "Title", "brief": "Brief", "skills": ["Test", "TEST"]},
         ).status_code
         == 422
+    )
+
+
+def test_ownership_and_private_routing(client):
+    response = agent(client, "Specialist", "Analysis")
+    assert response.status_code == 200
+    item = response.json()
+    assert item["owner_id"] == "owner"
+    assert "provider" not in item
+    assert "provider" not in client.get(BASE).text
+    path = BASE + "/agents/" + item["id"]
+    payload = {k: item[k] for k in ("name", "skills", "available", "instructions")}
+    assert client.put(path, json={**payload, "owner_id": "another"}).status_code == 409
+    assert (
+        client.put(path, json={**payload, "available": False}).json()["owner_id"]
+        == "owner"
+    )
+    assert (
+        client.post(
+            BASE + "/agents", json={**payload, "name": "Other", "owner_id": "another"}
+        ).status_code
+        == 404
     )
