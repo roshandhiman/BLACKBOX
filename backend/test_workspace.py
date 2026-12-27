@@ -25,6 +25,10 @@ def client(monkeypatch):
     monkeypatch.setattr(ws, "save", lambda db: memory.update(deepcopy(dict(db))))
     monkeypatch.setenv("GROQ_API_KEY", "never-expose-test-key")
     monkeypatch.setenv("GEMINI_API_KEY", "never-expose-test-key")
+    from cryptography.fernet import Fernet
+
+    monkeypatch.setenv("AGENT_MASTER_KEY", Fernet.generate_key().decode())
+    monkeypatch.setitem(app.dependency_overrides, ws.identity, lambda: {"id": "owner"})
     with TestClient(app, headers={"X-Blackbox": "workspace"}) as c:
         yield c
 
@@ -35,6 +39,8 @@ def agent(client, name, skill, available=True):
         json={
             "name": name,
             "owner_id": "owner",
+            "provider": "Gemini",
+            "api_key": "private-test-credential",
             "skills": [skill],
             "available": available,
             "instructions": "Work with supplied text.",
@@ -135,3 +141,205 @@ def test_ownership_and_private_routing(client):
         ).status_code
         == 404
     )
+
+
+def test_no_user():
+    with TestClient(app, headers={"X-Blackbox": "workspace"}) as c:
+        assert c.get(BASE).status_code == 401
+
+
+def test_keys_and_isolation(client, monkeypatch):
+    from .accounts import unlock
+
+    response = agent(client, "One", "Plan")
+    assert response.status_code == 200
+    db = ws.read()
+    record = db["agents"][0]
+    assert "private-test-credential" not in str(db)
+    assert unlock(record) == "private-test-credential"
+    assert "cipher" not in client.get(BASE).text
+    path = post(client, ["Plan"])
+    monkeypatch.setitem(
+        app.dependency_overrides, ws.identity, lambda: {"id": "stranger"}
+    )
+    assert client.post(path + "/run").status_code == 404
+    assert (
+        client.put(
+            BASE + "/agents/" + record["id"],
+            json={
+                "name": "Stolen",
+                "skills": ["Plan"],
+                "instructions": "Test instructions",
+            },
+        ).status_code
+        == 404
+    )
+
+
+def test_memory_after_approval(client):
+    agent(client, "One", "Plan")
+    path = post(client, ["Plan"])
+    with patch.object(
+        ws,
+        "perform",
+        return_value=Decision(decision="accept", reason="Ready", result="Use Tuesdays"),
+    ) as call:
+        client.post(path + "/run")
+        assert not client.get(BASE).json()["agents"][0]["memory"]
+        client.post(path + "/approve")
+        client.post(post(client, ["Plan"]) + "/run")
+        assert call.call_args.args[0]["memory"][0]["result"] == "Use Tuesdays"
+
+
+def team_setup(client):
+    for name, skill in [
+        ("Surveyor", "Mapping"),
+        ("Route", "Logistics"),
+        ("Auditor", "Review"),
+    ]:
+        assert agent(client, name, skill).is_success
+    task = client.post(BASE + "/delivery?discussion=false").json()
+    return BASE + "/tasks/" + task["id"]
+
+
+def solve(agent, task, skill, prior):
+    case = task["case"]
+    roads = case["roads"]
+    opened = set(roads) - set(case["closed"])
+    minutes, path = min(
+        (roads[p[:2]] + roads[p[1:]], p)
+        for p in ["ABD", "ACD", "AED"]
+        if p[:2] in opened and p[1:] in opened
+    )
+    return Decision(
+        decision="accept",
+        reason="Checked the supplied map",
+        result=path,
+        path=path if skill != "Survey" else "",
+        minutes=minutes,
+        open_roads=sorted(opened),
+        partner=task["options"][0]["id"] if task["options"] else "",
+        handoff="Verify the route.",
+    )
+
+
+def test_network_discovery_replan_and_single_credit(client):
+    path = team_setup(client)
+    with patch.object(ws, "perform", side_effect=solve) as runner:
+        assert client.post(path + "/run").is_success
+        assert runner.call_count == 3
+        data = client.get(BASE).json()
+        assert all(a["trust"] == 20 for a in data["agents"])
+        rows = data["tasks"][0]["history"]
+        assert len({r["agent_id"] for r in rows}) == 3
+        assert all(r["valid"] for r in rows)
+        assert rows[0]["partner"] == rows[1]["agent_id"]
+        assert client.post(path + "/interrupt").is_success
+        assert client.post(path + "/approve").status_code == 409
+        assert client.post(path + "/run").is_success
+        assert client.post(path + "/approve").is_success
+        assert client.post(path + "/approve").status_code == 409
+        data = client.get(BASE).json()
+        assert all(a["trust"] > 20 and a["completed"] == 1 for a in data["agents"])
+        rows = data["tasks"][0]["history"]
+        assert len(rows) == 6 and rows[-1]["path"] != rows[2]["path"]
+        assert all(r["valid"] for r in rows)
+
+
+def test_wrong_work_and_tamper(client):
+    path = team_setup(client)
+
+    def wrong(*args):
+        return solve(*args).model_copy(update={"minutes": -20})
+
+    with patch.object(ws, "perform", side_effect=wrong):
+        for _ in range(2):
+            client.post(path + "/run")
+    data = client.get(BASE).json()
+    assert data["tasks"][0]["status"] == "Blocked"
+    route = next(a for a in data["agents"] if a["name"] == "Route")
+    assert route["trust"] < 20 and route["failed"] == 1
+    with patch.object(ws, "perform", side_effect=solve):
+        client.post(path + "/run")
+    db = ws.read()
+    db["tasks"][0]["history"][-1]["agent_id"] = "impostor"
+    ws.save(db)
+    assert client.post(path + "/approve").status_code == 409
+
+
+def test_personal_keys_are_excluded_from_network(client):
+    team_setup(client)
+    db = ws.read()
+    assert not ws.team.pool(db, {"owner_id": "somebody"}, 0)
+    for a in db["agents"]:
+        a["key_cipher"] = None
+    assert ws.team.pool(db, {"owner_id": "somebody"}, 0)
+
+
+def test_default_key_and_pause_checkpoint(client):
+    for skill in ("Draft", "Proof"):
+        result = client.post(
+            BASE + "/agents",
+            json={
+                "name": skill,
+                "instructions": "Work on supplied data",
+                "skills": [skill],
+            },
+        )
+        assert result.is_success
+    assert all(
+        a["provider"] == "Gemini" and not a["key_cipher"] for a in ws.read()["agents"]
+    )
+    path = post(client, ["Draft", "Proof"])
+    calls = []
+
+    def worker(agent, task, skill, prior):
+        calls.append(skill)
+        if len(calls) == 2:
+            assert client.post(path + "/pause").is_success
+        return Decision(decision="accept", reason="Ready", result="Output")
+
+    with patch.object(ws, "perform", side_effect=worker):
+        client.post(path + "/run")
+        task = client.get(BASE).json()["tasks"][0]
+        assert task["status"] == "Paused" and len(task["history"]) == 1
+        assert client.post(path + "/resume").is_success
+        task = client.get(BASE).json()["tasks"][0]
+        assert calls == ["Draft", "Proof", "Proof"]
+        assert task["status"] == "Review" and len(task["sessions"]) == 2
+        assert all(s["seconds"] >= 0 for s in task["sessions"])
+        assert any(m["name"] == "Draft" and m["to"] == "Proof" for m in task["room"])
+
+
+@pytest.mark.parametrize(
+    ("votes", "outcome"),
+    [
+        (("remove", "keep", "remove"), "Removed"),
+        (("keep", "keep", "remove"), "Unresolved"),
+    ],
+)
+def test_discussion_and_isolated_exercises(client, votes, outcome):
+    team_setup(client)
+    task = client.post(BASE + "/delivery").json()
+    path = BASE + "/tasks/" + task["id"]
+
+    def worker(agent, task, skill, prior):
+        if skill != "Vote":
+            return solve(agent, task, skill, prior)
+        return Decision(
+            decision="accept",
+            reason="Checked map",
+            result="My evidence",
+            vote=votes[len(task["discussion"]["votes"])],
+        )
+
+    with patch.object(ws, "perform", side_effect=worker):
+        assert client.post(path + "/run").is_success
+    data = client.get(BASE).json()
+    task = data["tasks"][0]
+    incident = task["incidents"][task["run"]]
+    assert incident["status"] == outcome
+    assert len({v["actor"] for v in incident["votes"]}) == 3
+    for mode in ("identity", "quality", "reviews"):
+        assert client.post(path + "/exercise/" + mode).json()["blocked"]
+    assert client.get(BASE).json()["agents"] == data["agents"]
