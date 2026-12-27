@@ -30,3 +30,9 @@ Planned tables: owners, agents, grants, missions, assignments, proposals, jobs, 
 Overview, Runtime and Architecture are working anchors. Add mission and agent views only with their backing services. Runtime checks query the API and database. Model configuration does not imply provider availability. The procedural graphic is artwork, never telemetry.
 
 Component sources: React Bits BlurText (DavidHDev/react-bits, src/ts-default/TextAnimations/BlurText), 21st.dev Text Shimmer (ibelick/motion-primitives, components/core/text-shimmer). Licenses are beside the sources in frontend/src/vendor. The class joiner is local.
+
+## Workspace implementation update
+
+The /app prototype now uses Google Gemini and Groq with fixed endpoints and separate backend keys. The human posts a brief and orders the skills. A deterministic dispatcher invites matching agents. Each agent accepts or declines and produces text only. The operator approves output. No automatic trust claims are derived from this workflow.
+
+Supabase is the chosen PostgreSQL and authentication target for the next phase. Implement owner-scoped policies before enabling other users. Until then the development database health check stays separate from the private JSON workspace. The signed protocol, reputation and replay sections above remain design goals.

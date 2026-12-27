@@ -17,6 +17,8 @@ def test_health(monkeypatch):
 
 
 def test_runtime(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    monkeypatch.setenv("GROQ_API_KEY", "")
     monkeypatch.setenv("POSTGRES_PASSWORD", "test")
     monkeypatch.setenv("OPENAI_API_KEY", "private-test-value")
     monkeypatch.setenv("AI_MODEL", "")

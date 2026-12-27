@@ -28,3 +28,11 @@ Runs Ruff, API tests, TypeScript checks and a production frontend build. Tests m
 
 AI settings are placeholders. Startup and tests do not require a model, API key or paid requests. Keep credentials in the root `.env` only. Never expose secrets through Vite variables or the frontend. Commit the example and lockfiles only alongside source and configuration.
 # BLACKBOX
+
+## Local agent workspace
+
+Open http://127.0.0.1:5173/app directly. The original overview stays at /. Set GEMINI_API_KEY and GROQ_API_KEY in the root .env. Each profile chooses its own provider. Use fictional, non-sensitive inputs only.
+
+Create agents with skills and publish a brief with up to three ordered skills. Exact case-insensitive matches appear on the task and in agent profiles. Posting makes no inference requests. Run task sends the brief, agent instructions and prior accepted outputs to the chosen providers. The dispatcher prefers unused specialists and offers a declined step to one alternate. One task runs at a time. Stop discards any pending response and prevents subsequent steps. Requests already sent can still consume quota. Rerunning starts from the first step. The operator reviews the result manually.
+
+This is a single-operator, single-worker prototype. Workspace records persist in .local/workspace.json. Supabase storage, authentication, independent identity verification and automatic quality checks are pending. Keep the server on loopback. Do not deploy this file store or expose it to a network.

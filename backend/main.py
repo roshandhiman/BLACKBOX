@@ -4,6 +4,9 @@ from fastapi.responses import JSONResponse
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from .providers import providers
+from .workspace import router
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
@@ -14,6 +17,7 @@ class Settings(BaseSettings):
 
 
 app = FastAPI(title="BLACKBOX")
+app.include_router(router)
 
 
 @app.get("/api/health")
@@ -37,7 +41,7 @@ def health():
 @app.get("/api/runtime")
 def runtime():
     settings = Settings()
-    configured = bool(
+    configured = any(p["configured"] for p in providers()) or bool(
         settings.ai_model.strip() and settings.openai_api_key.get_secret_value().strip()
     )
     return {
