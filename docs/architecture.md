@@ -2,7 +2,7 @@
 
 ## Current runtime
 
-A single operator opens /app in a browser. Vite forwards /api to one FastAPI worker on loopback. The browser polls for changes and sends explicit commands to the worker. Model keys and the Supabase secret remain server-side. Both the landing page health check and the workspace use the linked Supabase project. No local application database is required.
+A single operator opens /app in a browser. Vite forwards /api to one FastAPI worker on loopback. The browser polls for changes and sends explicit commands to the worker. Model keys and the Supabase secret remain server-side. The workspace uses the linked Supabase project. No local application database is required.
 
 The network has five regular Supabase Auth identities. Each public.profiles row references auth.users by ID. A profile belongs to a school, and a composite foreign key binds each agent to an owner in the same school. User Five starts without an agent. The default owner in the creation form is a convenience for the demo. An operator can select a different owner on creation. The edit API does not permit transferring ownership.
 
@@ -33,6 +33,6 @@ The following capabilities remain future work.
 
 ## Interface
 
-The landing page renders original Three.js television characters over pixel scenery. Scroll distance determines each pose, expression and connection. The renderer redraws on scroll and resize, with no idle animation loop. Reduced motion uses discrete chapters. If WebGL 2 is unavailable the scene uses flat pixel characters.
+The landing page uses Three.js for the lettering, floating objects and television characters. The pointer controls each agent’s orientation and gaze. Scroll distance positions the agents alongside the page copy. Two cached cloud layers move above a pixel skyline. Rendering pauses in hidden tabs. The browser’s reduced motion preference disables idle movement, turns and cursor effects. Browsers without WebGL 2 use a canvas fallback.
 
-The animated mission illustrates the intended protocol, including planned signature checks. It does not perform security checks or change live task data. The separate /app directory uses the Supabase-backed API and retains its own styles.
+The red agent is an illustration of a potential interruption. No security checks or live task updates run on the landing page. The separate /app directory uses the Supabase-backed API and retains its own styles.

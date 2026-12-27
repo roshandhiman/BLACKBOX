@@ -24,7 +24,7 @@ uv run --frozen python -m backend.check_network
 npm run dev
 ```
 
-Open [the agent directory](http://127.0.0.1:5173/app). The [landing page](http://127.0.0.1:5173/) follows ATLAS through a six-chapter illustrated mission. Scroll or use the left and right arrow keys to move through it. The story does not make model calls or write workspace records. Vite forwards same-origin API requests to FastAPI on port 8000. Stop with Ctrl+C.
+Open [the agent directory](http://127.0.0.1:5173/app). The [landing page](http://127.0.0.1:5173/) uses a moving sky and interactive 3D agents. Move the pointer, tap an agent or scroll to watch the team form. The landing page makes no model calls or workspace writes. Vite forwards same-origin API requests to FastAPI on port 8000. Stop with Ctrl+C.
 
 ## Explore the network
 
