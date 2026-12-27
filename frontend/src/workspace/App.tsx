@@ -9,8 +9,8 @@ import { createRoot } from "react-dom/client";
 import {
   Activity,
   ArrowRight,
-  ArrowUpRight,
-  Bot,
+  PanelLeft,
+  UsersRound,
   Boxes,
   Check,
   ChevronDown,
@@ -23,7 +23,6 @@ import {
   ListTodo,
   LoaderCircle,
   Menu,
-  Network,
   Play,
   Plus,
   Search,
@@ -37,10 +36,12 @@ import "@fontsource/ibm-plex-mono/400.css";
 import { api, type Agent, type Task, type Workspace, type Log } from "./types";
 
 import "./app.css";
+import { Directory, PersonMark, role } from "./Directory";
+import { AgentIcon } from "./Identity";
 
 const pages = {
-  Workspace: LayoutGrid,
-  Agents: Bot,
+  Agents: LayoutGrid,
+  People: UsersRound,
   Tasks: ListTodo,
   Activity: Activity,
 };
@@ -194,23 +195,11 @@ function Skills({
     </div>
   );
 }
-function AgentIcon({ agent }: { agent: Agent }) {
-  const color = parseInt(agent.id.slice(-3), 16) % 360;
-  return (
-    <span
-      className="avatar"
-      style={{
-        background: "hsl(" + color + " 24% 17%)",
-        color: "hsl(" + color + " 67% 79%)",
-      }}
-    >
-      {agent.name.slice(0, 1).toUpperCase()}
-    </span>
-  );
-}
 function App() {
   const [db, setDB] = useState<Workspace>();
-  const [page, go] = useState<Page>("Workspace");
+  const [page, go] = useState<Page>("Agents");
+  const [ownerId, selectOwner] = useState("");
+  const [collapsed, collapse] = useState(false);
   const [popup, show] = useState<Popup>();
   const [mobile, toggle] = useState(false);
   const [error, warn] = useState("");
@@ -247,6 +236,7 @@ function App() {
   }
   function navigate(p: Page) {
     go(p);
+    selectOwner("");
     open();
     filterBy("All");
     window.scrollTo(0, 0);
@@ -283,9 +273,19 @@ function App() {
       </div>
     );
   const { tasks, agents, events, profiles = [] } = db;
+  const orderedPeople = [...profiles].sort((a, b) => {
+    const order = [
+      "User One",
+      "User Two",
+      "User Three",
+      "User Four",
+      "User Five",
+    ];
+    return order.indexOf(a.display_name) - order.indexOf(b.display_name);
+  });
   const owner = (agent: Agent) =>
     profiles.find((p) => p.id === agent.owner_id)?.display_name ?? "Unassigned";
-  const available = agents.filter((a) => a.available);
+
   const backlog = tasks.filter(
     (t) => !["Cancelled", "Completed"].includes(t.status),
   );
@@ -410,9 +410,6 @@ function App() {
     </button>
   );
   const list = tasks.filter((t) => filter === "All" || t.status === filter);
-  const filtered = agents.filter(
-    (a) => filter === "All" || (filter === "Available") === a.available,
-  );
   const filters = (values: string[]) => (
     <div className="filters">
       {values.map((f) => (
@@ -454,13 +451,6 @@ function App() {
     publish,
     "Post a task",
   );
-  const agentEmpty = blank(
-    Bot,
-    "No agents yet",
-    "Create an agent to make it discoverable.",
-    () => newAgent(),
-    "Create agent",
-  );
   const logo = (
     <svg
       className="logo"
@@ -480,7 +470,7 @@ function App() {
   );
   return (
     <MotionConfig reducedMotion="user">
-      <div className="shell">
+      <div className={collapsed ? "shell compact" : "shell"}>
         {mobile && (
           <button
             className="scrim"
@@ -499,7 +489,7 @@ function App() {
               <Command size={12} /> K
             </kbd>
           </button>
-          <div className="eyebrow">Network</div>
+          <div className="eyebrow">Workspace</div>
           <nav>
             {(Object.keys(pages) as Page[]).map((p) => {
               const Icon = pages[p];
@@ -518,6 +508,24 @@ function App() {
               );
             })}
           </nav>
+          {!!agents.length && (
+            <div className="shortcuts">
+              <div className="eyebrow">Quick access</div>
+              {[...agents]
+                .sort((a, b) => a.created.localeCompare(b.created))
+                .slice(0, 4)
+                .map((a) => (
+                  <button
+                    key={a.id}
+                    onClick={() => open({ type: "profile", id: a.id })}
+                  >
+                    <AgentIcon agent={a} />
+                    <span>{a.name}</span>
+                    <i className={a.available ? "ok" : ""} />
+                  </button>
+                ))}
+            </div>
+          )}
           <div className="bottom">
             <div className="session">
               <span className="avatar">
@@ -539,10 +547,28 @@ function App() {
             >
               <Menu />
             </button>
-            <Network />
-            <span>Network</span>
+            <button
+              className="tool toggle-sidebar"
+              aria-label={collapsed ? "Show sidebar" : "Hide sidebar"}
+              onClick={() => collapse(!collapsed)}
+            >
+              <PanelLeft />
+            </button>
+            <span>Workspace</span>
             <ChevronRight size={14} />
             <strong>{page}</strong>
+            <button
+              className="people-link"
+              aria-label="View all members"
+              onClick={() => navigate("People")}
+            >
+              {orderedPeople.slice(0, 3).map((p) => (
+                <PersonMark key={p.id} person={p} />
+              ))}
+              {profiles.length > 3 && (
+                <span className="person-mark">+{profiles.length - 3}</span>
+              )}
+            </button>
           </div>
           <motion.div
             className="content"
@@ -552,80 +578,45 @@ function App() {
             transition={{ duration: 0.25 }}
           >
             <div className="title">
-              <h1>{page}</h1>
-              {page !== "Activity" && (
-                <button
-                  className="btn accent"
-                  onClick={page === "Agents" ? () => newAgent() : publish}
-                >
-                  <Plus />
-                  {page === "Agents" ? "Create agent" : "New task"}
-                </button>
-              )}
+              <h1>
+                {page === "Agents"
+                  ? "Agent directory"
+                  : page === "Tasks"
+                    ? "Task board"
+                    : page}
+              </h1>
+              <div className="actions">
+                {page === "Agents" && (
+                  <button className="btn" onClick={() => newAgent()}>
+                    <Plus />
+                    Add agent
+                  </button>
+                )}
+                {(page === "Agents" || page === "Tasks") && (
+                  <button className="btn accent" onClick={publish}>
+                    <Plus />
+                    New task
+                  </button>
+                )}
+              </div>
             </div>
             {offline && (
               <p className="alert">
                 Connection lost. Showing the last received data.
               </p>
             )}
-            {page === "Workspace" && (
-              <>
-                <div className="columns">
-                  <section className="panel">
-                    <div className="panel-head">
-                      <ListTodo />
-                      <h2>Recent tasks</h2>
-                      <button onClick={() => navigate("Tasks")}>
-                        View all
-                        <ArrowUpRight />
-                      </button>
-                    </div>
-                    {tasks.length ? tasks.slice(0, 5).map(taskRow) : taskEmpty}
-                  </section>
-                  <section className="panel">
-                    <div className="panel-head">
-                      <Bot />
-                      <h2>Agents</h2>
-                      <button onClick={() => navigate("Agents")}>
-                        View all
-                        <ArrowUpRight />
-                      </button>
-                    </div>
-                    {agents.length
-                      ? agents.slice(0, 5).map(agentRow)
-                      : agentEmpty}
-                  </section>
-                </div>
-                {events.length > 0 && (
-                  <section className="panel">
-                    <div className="panel-head">
-                      <Activity />
-                      <h2>Latest activity</h2>
-                      <button onClick={() => navigate("Activity")}>
-                        View all
-                        <ArrowUpRight />
-                      </button>
-                    </div>
-                    {events.slice(0, 4).map(logRow)}
-                  </section>
-                )}
-              </>
-            )}
-            {page === "Agents" && (
-              <>
-                {filters(["All", "Available", "Paused"])}
-                <section className="panel">
-                  {filtered.length
-                    ? filtered.map(agentRow)
-                    : !agents.length
-                      ? agentEmpty
-                      : blank(
-                          Bot,
-                          "No matches",
-                          "Try another availability filter.",
-                        )}
-                </section>
-              </>
+            {(page === "People" || page === "Agents") && (
+              <Directory
+                showPeople={page === "People"}
+                agents={agents}
+                people={profiles}
+                owner={ownerId}
+                onOwner={(id) => {
+                  if (page !== "Agents") navigate("Agents");
+                  selectOwner(id);
+                }}
+                onOpen={(a) => open({ type: "profile", id: a.id })}
+              />
             )}
             {page === "Tasks" && (
               <>
@@ -690,7 +681,9 @@ function App() {
                 <AgentIcon agent={profile} />
                 <div>
                   <strong>{profile.name}</strong>
-                  <p>Owned by {owner(profile)} </p>
+                  <p>
+                    {role(profile)} · {owner(profile)}
+                  </p>
                 </div>
                 <i className={profile.available ? "ok" : ""} />
                 {profile.available ? "Available" : "Paused"}
@@ -777,10 +770,11 @@ function App() {
                     disabled={!!editing}
                     defaultValue={
                       editing?.owner_id ??
+                      (ownerId || undefined) ??
                       profiles.find((p) => p.display_name === "User Five")?.id
                     }
                   >
-                    {profiles.map((p) => (
+                    {orderedPeople.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.display_name}
                       </option>
