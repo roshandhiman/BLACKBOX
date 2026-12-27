@@ -47,3 +47,20 @@ def test_supabase_failure_is_sanitized(code, expected):
             load()
         assert err.value.status_code == expected
         assert "internal payload" not in err.value.detail
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://example.supabase.co",
+        "https://example.org/t.supabase.co",
+        "https://demo.supabase.co@elsewhere.test",
+        "https://elsewhere.test",
+    ],
+)
+def test_refuse_unexpected_database_destinations(monkeypatch, url):
+    monkeypatch.setenv("SUPABASE_URL", url)
+    monkeypatch.setenv("SUPABASE_SECRET_KEY", "test")
+    with patch("backend.supabase.httpx.Client") as client, pytest.raises(HTTPException):
+        load()
+    client.assert_not_called()

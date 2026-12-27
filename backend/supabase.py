@@ -1,5 +1,6 @@
 """Server-only persistence. The Supabase secret never leaves this process."""
 
+import re
 from copy import deepcopy
 from typing import Literal
 
@@ -18,11 +19,7 @@ class DatabaseSettings(BaseSettings):
     def client(self):
         url = self.supabase_url.rstrip("/")
         key = self.supabase_secret_key.get_secret_value().strip()
-        if (
-            not key
-            or not url.startswith("https://")
-            or not url.endswith(".supabase.co")
-        ):
+        if not key or not re.fullmatch(r"https://[a-z0-9-]+\.supabase\.co", url):
             raise HTTPException(503, "Configure Supabase on the server.")
         return httpx.Client(
             base_url=url, headers={"apikey": key}, timeout=15, trust_env=False
