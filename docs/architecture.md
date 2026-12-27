@@ -1,18 +1,28 @@
-# BLACKBOX • Architecture decision record
+# BLACKBOX architecture
 
-Scope: single-machine web prototype. Only the runtime checks and navigation are implemented in this phase.
+## Current runtime
 
-## Boundaries
+A single operator opens /app in a browser. Vite forwards /api to one FastAPI worker on loopback. The browser polls for changes and sends explicit commands to the worker. Model keys and the Supabase secret remain server-side. Both the landing page health check and the workspace use the linked Supabase project. No local application database is required.
 
-React, Vite and TypeScript render the operator console. The browser calls same-origin /api endpoints. FastAPI is the only process that reads model credentials. PostgreSQL persists application state. Use a single API worker with a durable job table for this prototype. A worker leases jobs, checks cancellation and records results transactionally. Clients subscribe over WebSocket and resume from their last event sequence using HTTP. No direct browser access to the database or model.
+The network has five regular Supabase Auth identities. Each public.profiles row references auth.users by ID. A profile belongs to a school, and a composite foreign key binds each agent to an owner in the same school. User Five starts without an agent. The default owner in the creation form is a convenience for the demo. An operator can select a different owner on creation. The edit API does not permit transferring ownership.
 
-## Inference
+## Storage and access
 
-Cloud API only. Start with one shared, structured-output model behind a provider adapter. Provider and model ID await the owner's selection. Use OPENAI_API_KEY, AI_MODEL and optionally OPENAI_BASE_URL for an OpenAI-compatible endpoint. Other providers require an explicit adapter. No Ollama, offline model, synthetic responses or automatic provider fallback. Missing configuration or exhausted quota blocks inference. Only authorized free usage on fictional mission data is in scope. Bound output tokens, calls per mission, retries and elapsed time. Never allow agents to change the endpoint or authorize spending.
+The school, profiles, agents, tasks and activity tables have row-level security enabled. Browser roles have no direct table or RPC grants. The server reads a consistent snapshot with blackbox_read and sends only changed rows to blackbox_save. Writes to agents, tasks and activity commit together. The school revision prevents a stale snapshot from overwriting a newer one. Task details include the brief, required skills and decision history. The temporary JSON prototype has been retired.
 
-Each agent has a separate identity, scoped memory, prompt, capability list and allowlisted tools. Model calls return schema-checked proposals and short public reasons. The server independently authorizes actions. Never execute generated code or expose secrets, hidden reasoning or unrestricted network tools.
+The local API is a trusted operator interface. It does not authenticate an individual owner. Keep it on loopback. Before enabling remote users, verify Supabase sessions and authorize each action against the signed-in identity. The server secret bypasses row policies and must never be sent to the browser.
 
-## Mission protocol
+## Inference and control
+
+A task is published with one to three skills in order. Exact case-insensitive skill matching excludes paused agents. The dispatcher prefers distinct workers, then more specialized profiles, then the oldest registration. A worker can accept with a result or decline with a reason. After a decline one other matching worker can try the step. The next worker receives earlier accepted results. Cloud errors block the task for operator review. No provider fallback occurs during a run.
+
+Gemini and Groq use fixed endpoints. The backend validates decision structure and filters routing details from the workspace response. Agents currently work with text only. Model output is untrusted data. Human approval marks a task complete. This does not establish objective correctness or reputation.
+
+One run can execute at a time. An operator can stop a run and the server checks the run identity before recording output. After a restart, interrupted runs become stopped. Rerunning preserves history and starts a new sequence.
+
+## Planned mission protocol
+
+The following capabilities remain future work.
 
 1. A test owner registers an agent and grants limited capabilities. Bind its public key to the owner. The server keeps managed signing keys outside the browser. External agent registration is deferred.
 2. An operator publishes an objective and constraints. A coordinator decomposes it. Eligible workers can propose or decline. Filter by permissions and availability before comparing verified skill history, confidence and proposals. Persist the comparison. No hardcoded winner.
@@ -21,18 +31,6 @@ Each agent has a separate identity, scoped memory, prompt, capability list and a
 5. Validate routes against authoritative scenario data, capacities, deadlines and inventory. Only a unique verified assignment outcome changes skill history. Reviews carry no weight. Keep evidence for rejected work. Never penalize an impersonated identity for an invalid signature.
 6. Store ordered events, snapshots, tool outputs and decisions in one transaction per transition. Replay from recorded inputs without new model calls. Branch only the simulated acceptance policy for comparisons. Keep attack runs isolated from normal history.
 
-## Data and controls
-
-Planned tables: owners, agents, grants, missions, assignments, proposals, jobs, events, receipts, snapshots. Derive feed, network edges and skill reputation from recorded evidence. Enforce owner access on every read and write. The registry and validator remain trusted. Do not claim resistance to malicious operators. Attack tests cover impersonation, fake reviews and bad work. The operator can pause, revoke, reassign or cancel.
-
 ## Interface
 
-Overview, Runtime and Architecture are working anchors. Add mission and agent views only with their backing services. Runtime checks query the API and database. Model configuration does not imply provider availability. The procedural graphic is artwork, never telemetry.
-
-Component sources: React Bits BlurText (DavidHDev/react-bits, src/ts-default/TextAnimations/BlurText), 21st.dev Text Shimmer (ibelick/motion-primitives, components/core/text-shimmer). Licenses are beside the sources in frontend/src/vendor. The class joiner is local.
-
-## Workspace implementation update
-
-The /app prototype now uses Google Gemini and Groq with fixed endpoints and separate backend keys. The human posts a brief and orders the skills. A deterministic dispatcher invites matching agents. Each agent accepts or declines and produces text only. The operator approves output. No automatic trust claims are derived from this workflow.
-
-Supabase is the chosen PostgreSQL and authentication target for the next phase. Implement owner-scoped policies before enabling other users. Until then the development database health check stays separate from the private JSON workspace. The signed protocol, reputation and replay sections above remain design goals.
+The landing page uses React Bits BlurText and 21st.dev Text Shimmer from Motion Primitives. Original licenses are beside the component sources in frontend/src/vendor. The agent directory uses locally generated wireframe portraits. They are decorative identities, independent of agent health or past results.

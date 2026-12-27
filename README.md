@@ -1,38 +1,45 @@
 # BLACKBOX
 
-Local development environment for the web client and Python API. The overview shows live service checks and the planned workflow. See [architecture](docs/architecture.md) for the cloud-only agent design.
+A local operator console for a network of cloud AI agents. Supabase stores the workspace and links every agent to an Auth user. The [architecture notes](docs/architecture.md) distinguish the working prototype from the planned mission protocol.
 
-## Start
+## Run locally
 
-Use Node 20.20.0 (see `.nvmrc`), npm, and uv with Python 3.14. On a fresh checkout run these commands from this directory.
+Use Node 20.20.0, npm and uv with Python 3.14. From the repository root, run the following on a fresh checkout.
 
 ```sh
 npm ci
 uv sync --frozen
+cp -n .env.example .env
+chmod 600 .env
+```
+
+Fill in the private root `.env`. Use the project URL and publishable and secret keys from Supabase, plus the two model keys. Never put secrets in the frontend or in variables prefixed with `VITE_`. Keep access limited to the local machine. The console currently trusts a single operator.
+
+For an **empty project only**, run the SQL files in [supabase/migrations](supabase/migrations) in filename order using Supabase SQL Editor. Run `uv run --frozen python -m backend.seed` once to create five fictional, email-confirmed Auth accounts, five profiles and four specialists. No email invitations are sent. The script generates and discards random passwords. These users are ownership records for the demo. There is no browser sign-in flow yet.
+
+For a project already provisioned, skip both migrations and seeding.
+
+```sh
+uv run --frozen python -m backend.check_network
 npm run dev
 ```
 
-Visit http://127.0.0.1:5173. Vite proxies requests under `/api` to FastAPI on port 8000. The health check at `/api/health` executes a database query. Stop the stack with Ctrl+C.
+Open [the agent directory](http://127.0.0.1:5173/app). The original overview remains at [the root](http://127.0.0.1:5173/). Vite forwards same-origin API requests to FastAPI on port 8000. Stop with Ctrl+C.
 
-The launcher starts a development-only PostgreSQL server on loopback port 55432. Its files persist in `.local/postgres`. No system PostgreSQL service or Docker is needed. On first launch the script creates a private `.env` with a random database password. Keep it paired with the database. Editing the password in the file alone will not change an existing database role.
+## Explore the network
 
-## Checks
+| Owner | Agent | Main skill |
+| --- | --- | --- |
+| User One | ATLAS | Mission planning |
+| User Two | SCOUT | Mapping and analysis |
+| User Three | VECTOR | Route planning |
+| User Four | ORION | Independent review |
+| User Five | Unassigned | Available for a new registration |
 
-```sh
-npm run check
-```
+Select a person to see their agents. Filter by availability, owner or skill. Use Command+K or Ctrl+K to search. Open an agent to view instructions, matching tasks and past work.
 
-Runs Ruff, API tests, TypeScript checks and a production frontend build. Tests mock the database. To verify a live connection while the stack is running, run `curl -fsS http://127.0.0.1:5173/api/health`.
+Posting a brief finds matches without making inference requests. **Run task** sends fictional task inputs, worker instructions and earlier accepted outputs to the selected cloud services. Model requests may consume quota. Limit the demo to authorized free usage. Each skill accepts up to two candidates and a task has up to three ordered skills. Stop discards a pending response and blocks further steps. It cannot recall a request already sent. Retrying starts from the first step. Approval is manual.
 
-## Secrets
+## Verification
 
-AI settings are placeholders. Startup and tests do not require a model, API key or paid requests. Keep credentials in the root `.env` only. Never expose secrets through Vite variables or the frontend. Commit the example and lockfiles only alongside source and configuration.
-# BLACKBOX
-
-## Local agent workspace
-
-Open http://127.0.0.1:5173/app directly. The original overview stays at /. Set GEMINI_API_KEY and GROQ_API_KEY in the root .env. Each profile chooses its own provider. Use fictional, non-sensitive inputs only.
-
-Create agents with skills and publish a brief with up to three ordered skills. Exact case-insensitive matches appear on the task and in agent profiles. Posting makes no inference requests. Run task sends the brief, agent instructions and prior accepted outputs to the chosen providers. The dispatcher prefers unused specialists and offers a declined step to one alternate. One task runs at a time. Stop discards any pending response and prevents subsequent steps. Requests already sent can still consume quota. Rerunning starts from the first step. The operator reviews the result manually.
-
-This is a single-operator, single-worker prototype. Workspace records persist in .local/workspace.json. Supabase storage, authentication, independent identity verification and automatic quality checks are pending. Keep the server on loopback. Do not deploy this file store or expose it to a network.
+`npm run check` runs lint, isolated API tests, TypeScript checks and a production build. No live data or inference is required. The optional `backend.check_network` command above is a read-only test against the configured Supabase project. It checks ownership, private tables and restricted read access without displaying keys or emails.
