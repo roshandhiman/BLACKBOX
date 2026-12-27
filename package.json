@@ -1,0 +1,36 @@
+{
+  "name": "blackbox",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "web": "vite frontend --strictPort",
+    "api": "uv run --frozen uvicorn backend.main:app --reload --reload-dir backend --port 8000",
+    "build": "tsc -p frontend && vite build frontend",
+    "test": "uv run --frozen pytest -q",
+    "check": "uv run --frozen ruff check backend && npm test && npm run build"
+  },
+  "dependencies": {
+    "@xyflow/react": "^13.1.0",
+    "motion": "^15.0.3",
+    "pixi.js": "^8.24.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^5.2.0",
+    "concurrently": "^9",
+    "dotenv": "^17",
+    "embedded-postgres": "18.7.0-beta.19",
+    "tailwindcss": "^4",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8"
+  }
+}

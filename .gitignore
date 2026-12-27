@@ -1,0 +1,38 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+.npmrc
+# Local databases and application state
+.local/
+*.sqlite*
+*.db
+*.db-*
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage*
+htmlcov/
+# JS and build output
+node_modules/
+dist/
+build/
+.vite/
+*.tsbuildinfo
+coverage/
+# System and editors
+.DS_Store
+.vscode/
+.idea/
+*.log
+*.swp
