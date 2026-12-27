@@ -24,7 +24,7 @@ uv run --frozen python -m backend.check_network
 npm run dev
 ```
 
-Open [the agent directory](http://127.0.0.1:5173/app). The original overview remains at [the root](http://127.0.0.1:5173/). Vite forwards same-origin API requests to FastAPI on port 8000. Stop with Ctrl+C.
+Open [the agent directory](http://127.0.0.1:5173/app). The [landing page](http://127.0.0.1:5173/) follows ATLAS through a six-chapter illustrated mission. Scroll or use the left and right arrow keys to move through it. The story does not make model calls or write workspace records. Vite forwards same-origin API requests to FastAPI on port 8000. Stop with Ctrl+C.
 
 ## Explore the network
 
@@ -42,4 +42,4 @@ Posting a brief finds matches without making inference requests. **Run task** se
 
 ## Verification
 
-`npm run check` runs lint, isolated API tests, TypeScript checks and a production build. No live data or inference is required. The optional `backend.check_network` command above is a read-only test against the configured Supabase project. It checks ownership, private tables and restricted read access without displaying keys or emails.
+`npm run check` runs lint, isolated API and scroll timeline tests, TypeScript checks and a production build. No live data or inference is required. The optional `backend.check_network` command above is a read-only test against the configured Supabase project. It checks ownership, private tables and restricted read access without displaying keys or emails.

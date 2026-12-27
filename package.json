@@ -10,7 +10,7 @@
     "web": "vite frontend --strictPort",
     "api": "uv run --frozen uvicorn backend.main:app --reload --reload-dir backend --port 8000",
     "build": "tsc -p frontend && vite build frontend",
-    "test": "uv run --frozen pytest -q",
+    "test": "uv run --frozen pytest -q && node --test scripts/story.test.mjs",
     "check": "uv run --frozen ruff check backend && npm test && npm run build"
   },
   "dependencies": {

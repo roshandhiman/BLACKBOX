@@ -33,4 +33,6 @@ The following capabilities remain future work.
 
 ## Interface
 
-The landing page uses React Bits BlurText and 21st.dev Text Shimmer from Motion Primitives. Original licenses are beside the component sources in frontend/src/vendor. The agent directory uses locally generated wireframe portraits. They are decorative identities, independent of agent health or past results.
+The landing page renders original Three.js television characters over pixel scenery. Scroll distance determines each pose, expression and connection. The renderer redraws on scroll and resize, with no idle animation loop. Reduced motion uses discrete chapters. If WebGL 2 is unavailable the scene uses flat pixel characters.
+
+The animated mission illustrates the intended protocol, including planned signature checks. It does not perform security checks or change live task data. The separate /app directory uses the Supabase-backed API and retains its own styles.
