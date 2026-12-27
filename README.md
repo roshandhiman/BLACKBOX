@@ -1,6 +1,6 @@
 # BLACKBOX
 
-Local development environment for the web client and Python API. The only screen checks service connectivity.
+Local development environment for the web client and Python API. The overview shows live service checks and the planned workflow. See [architecture](docs/architecture.md) for the cloud-only agent design.
 
 ## Start
 

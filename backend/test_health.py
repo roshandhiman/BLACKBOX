@@ -14,3 +14,20 @@ def test_health(monkeypatch):
         response = client.get("/api/health")
         assert response.status_code == 503
         assert "private details" not in response.text
+
+
+def test_runtime(monkeypatch):
+    monkeypatch.setenv("POSTGRES_PASSWORD", "test")
+    monkeypatch.setenv("OPENAI_API_KEY", "private-test-value")
+    monkeypatch.setenv("AI_MODEL", "")
+    with TestClient(app) as client, patch("backend.main.psycopg.connect") as connect:
+        assert client.get("/api/runtime").json() == {
+            "database": True,
+            "model_configured": False,
+        }
+        monkeypatch.setenv("AI_MODEL", "test-model")
+        connect.side_effect = psycopg.OperationalError()
+        assert client.get("/api/runtime").json() == {
+            "database": False,
+            "model_configured": True,
+        }

@@ -14,7 +14,10 @@
     "check": "uv run --frozen ruff check backend && npm test && npm run build"
   },
   "dependencies": {
+    "@fontsource-variable/space-grotesk": "^6.0.1",
+    "@fontsource/ibm-plex-mono": "^6.0.1",
     "@xyflow/react": "^13.1.0",
+    "lucide-react": "^1.86.0",
     "motion": "^15.0.3",
     "pixi.js": "^8.24.0",
     "react": "^19.3.1",

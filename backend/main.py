@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
     postgres_password: SecretStr
     postgres_port: int = 55432
+    ai_model: str = ""
+    openai_api_key: SecretStr = SecretStr("")
 
 
 app = FastAPI(title="BLACKBOX")
@@ -30,3 +32,15 @@ def health():
     except psycopg.Error:
         return JSONResponse({"status": "database unavailable"}, status_code=503)
     return {"status": "ok"}
+
+
+@app.get("/api/runtime")
+def runtime():
+    settings = Settings()
+    configured = bool(
+        settings.ai_model.strip() and settings.openai_api_key.get_secret_value().strip()
+    )
+    return {
+        "database": isinstance(health(), dict),
+        "model_configured": configured,
+    }
