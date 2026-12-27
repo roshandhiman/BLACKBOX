@@ -56,7 +56,7 @@ const scenes: Pose[][] = [
 ];
 export const last = scenes.length - 1;
 export function poses(progress: number, w: number, h: number, quiet: boolean) {
-  const narrow = w < 770 || w / h < 1.02;
+  const narrow = (w < 770 && w / h <= 1.32) || w / h <= 1.02;
   const size = narrow
     ? Math.min(w * 0.89, h * 0.49)
     : Math.min(w * 0.45, h * 0.76);
@@ -77,11 +77,16 @@ export function poses(progress: number, w: number, h: number, quiet: boolean) {
   return names.map((_, i) => {
     const from = position(index, i),
       to = position(index + 1, i);
-    const [x, y, width, roll] = from.map((v, k) => mix(v, to[k], fraction));
+    // Hold the impersonator while its credentials are checked, then eject it.
+    const phase =
+      index === 3 && i === 4 ? ease((progress - 3.31) / 0.55) : fraction;
+    const [x, y, width, roll] = from.map((v, k) => mix(v, to[k], phase));
+    const rejected = index === 3 && i === 4 && !quiet;
+    const recoil = rejected ? Math.sin(phase * Math.PI) * size * 0.16 : 0;
     const spin = !quiet && index === 0 && i === 0 ? fraction * 4 * Math.PI : 0;
     const yaw =
       (i === 0 && index === 0
-        ? mix(-0.49, 0.12, fraction)
+        ? mix(-0.49, 0.017, fraction)
         : i === 4
           ? -0.46
           : ((cx - x) / size) * 0.85) + spin;
@@ -94,12 +99,17 @@ export function poses(progress: number, w: number, h: number, quiet: boolean) {
             ? "alert"
             : "awake";
     const bounce =
-      arc * size * (i === 0 && index === 0 ? 0.31 : i === 4 ? 0.16 : 0.055);
+      (quiet ? 0 : Math.sin(phase * Math.PI)) *
+      size *
+      (i === 0 && index === 0 ? 0.31 : i === 4 ? 0.16 : 0.055);
     return {
-      x,
+      x: x + recoil,
       y: y - bounce,
       width,
-      roll: roll + arc * (i % 2 ? 0.08 : -0.12),
+      roll:
+        roll -
+        (rejected ? phase * Math.PI * 2 : 0) +
+        arc * (i % 2 ? 0.08 : -0.12),
       yaw,
       mood,
       tilt: 0.129 + arc * 0.31,

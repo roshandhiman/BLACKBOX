@@ -43,7 +43,7 @@ export function signals(canvas: HTMLCanvasElement, group: Cast, t: number) {
   wire(1, 2, 1.55, 2.5, green);
   wire(2, 0, 1.88, 2.59);
   wire(4, 0, 2.57, 3.54, red);
-  wire(3, 4, 3.28, 3.74, red);
+  wire(2, 4, 3.03, 3.55, red);
   wire(0, 3, 3.43, 4.8, green);
   wire(1, 3, 3.54, 4.66, green);
   wire(2, 3, 3.69, 4.6, green);
@@ -51,7 +51,7 @@ export function signals(canvas: HTMLCanvasElement, group: Cast, t: number) {
   wire(3, 2, 4.44, 5.54, green);
   wire(2, 1, 4.44, 5.54, green);
   wire(1, 0, 4.44, 5.54, green);
-  if (t > 2.58 && t < 3.7) {
+  if (t > 2.58 && t < 3.58) {
     const { x, y, width } = group[4];
     const gap = width * 0.655;
     c.fillStyle = red;

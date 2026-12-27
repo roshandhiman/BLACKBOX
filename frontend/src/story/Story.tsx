@@ -28,12 +28,12 @@ const chapters = [
   {
     tag: "Intervention",
     title: "Out of the network",
-    copy: "The signature doesn’t match. The crew rejects the message and cuts the intruder’s connection. The real VECTOR keeps its reputation.",
+    copy: "The signature doesn’t match. The crew cuts off the intruder and clears the real VECTOR of blame.",
   },
   {
     tag: "Review",
     title: "Check the work",
-    copy: "ORION checks the detour against the road reports. You can inspect the route, see why the shortcut failed and decide whether to proceed.",
+    copy: "ORION checks the detour against the road reports. You review the evidence and decide whether to proceed.",
   },
   {
     tag: "Mission complete",
@@ -100,7 +100,7 @@ export function Story() {
       meter.style.transform = "scaleX(" + t / last + ")";
       pages.forEach((page, index) => {
         const delta = t - index;
-        const opacity = 1 - ease((Math.abs(delta) - 0.17) / 0.46);
+        const opacity = 1 - ease((Math.abs(delta) - 0.25) / 0.29);
         page.style.opacity = String(opacity);
         page.inert = Math.abs(delta) > 0.5;
         page.style.visibility = opacity > 0 ? "visible" : "hidden";
@@ -111,12 +111,14 @@ export function Story() {
       });
       labels.forEach((label, index) => {
         const p = cast[index];
+        if (index === 4)
+          label.textContent = t > 3.15 ? "ACCESS DENIED" : names[index];
         const opacity =
           ease((t - 0.68) * 4) *
           ease((p.width - 22) / 30) *
-          (index === 4 ? 1 - ease((t - 3.11) * 3) : 1);
+          (index === 4 ? 1 - ease((t - 3.42) * 9) : 1);
         label.style.opacity = String(opacity);
-        label.style.left = p.x + "px";
+        label.style.left = Math.min(w - 50, Math.max(50, p.x)) + "px";
         label.style.top = p.y + p.width * 0.49 + 9 + "px";
       });
     }
@@ -135,6 +137,15 @@ export function Story() {
     function scroll() {
       if (!request) request = requestAnimationFrame(paint);
     }
+    function keyboard(event: KeyboardEvent) {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+        return;
+      if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+        event.preventDefault();
+        seek(current.current + (event.key === "ArrowRight" ? 1 : -1));
+      }
+    }
+    window.addEventListener("keydown", keyboard);
     const observer = new ResizeObserver(resize);
     observer.observe(root);
     window.addEventListener("scroll", scroll, { passive: true });
@@ -143,6 +154,7 @@ export function Story() {
     resize();
     return () => {
       observer.disconnect();
+      window.removeEventListener("keydown", keyboard);
       cancelAnimationFrame(request);
       window.removeEventListener("scroll", scroll);
       quiet.removeEventListener("change", resize);

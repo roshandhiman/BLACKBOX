@@ -249,7 +249,8 @@ h2 {
 [hidden] {
   display: none;
 }
-@media (max-width: 769px), (max-aspect-ratio: 102/100) {
+@media (max-width: 769px) and (max-aspect-ratio: 132/100),
+  (max-aspect-ratio: 102/100) {
   .intro {
     margin-top: -34svh;
   }
@@ -320,5 +321,75 @@ h2 {
   }
   .controls {
     bottom: 2%;
+  }
+}
+
+@media (max-height: 480px) and (min-aspect-ratio: 133/100) {
+  h1 {
+    width: min(75vw, 133svh);
+  }
+  .scene {
+    left: 5vw;
+    top: 8%;
+    width: 41vw;
+  }
+  .scene p {
+    font-size: clamp(12px, 2vw, 15px);
+    line-height: 1.36;
+  }
+  h2 {
+    font-size: clamp(25px, 5vw, 42px);
+  }
+  .nameplate,
+  .index,
+  .explore {
+    font-size: 9px;
+  }
+  .explore {
+    bottom: 1.5svh;
+    gap: 0;
+  }
+  .intro p {
+    margin: 16px 0;
+  }
+  .controls {
+    left: 5vw;
+  }
+  .controls button {
+    width: 32px;
+    height: 32px;
+  }
+  .end button {
+    font-size: 12px;
+    gap: 3px;
+  }
+  .end {
+    gap: 9px;
+  }
+  .enter {
+    font-size: 12px;
+    padding: 10px;
+    gap: 7px;
+  }
+}
+@media (max-width: 359px) {
+  .end button {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .end {
+    gap: 8px;
+  }
+  .enter {
+    gap: 7px;
+    font-size: 13px;
+  }
+  .scene p {
+    font-size: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page {
+    transform: none;
   }
 }
