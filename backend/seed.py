@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from .supabase import DatabaseSettings, load
 
-PEOPLE = ["User One", "User Two", "User Three", "User Four", "User Five"]
+PEOPLE = ["Mira Sen", "Arjun Rao", "Nora Ellis", "Kabir Shah", "Leah Park"]
 ROSTER = [
     (
         "ATLAS",
