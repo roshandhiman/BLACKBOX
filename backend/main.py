@@ -1,9 +1,10 @@
 from fastapi import FastAPI, HTTPException
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .providers import providers
-from .supabase import load
+from .supabase import DatabaseSettings, load
 from .workspace import router
 
 app = FastAPI(title="BLACKBOX")
@@ -35,3 +36,21 @@ def runtime():
         "database": connected(),
         "model_configured": any(p["configured"] for p in providers()),
     }
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request, exc):
+    # Never echo raw input, which may contain a provider credential.
+    return JSONResponse(
+        {"detail": "Check the required fields and use distinct skills."},
+        status_code=422,
+    )
+
+
+@app.get("/api/auth-config")
+def auth_config():
+    settings = DatabaseSettings()
+    public = settings.supabase_publishable_key.get_secret_value()
+    if not public.startswith("sb_publishable_"):
+        raise HTTPException(503, "Set the Supabase publishable key.")
+    return {"url": settings.supabase_url, "key": public}

@@ -12,6 +12,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class DatabaseSettings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    agent_master_key: SecretStr = SecretStr("")
     supabase_url: str = ""
     supabase_secret_key: SecretStr = SecretStr("")
     supabase_publishable_key: SecretStr = SecretStr("")
