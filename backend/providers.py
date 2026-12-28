@@ -6,6 +6,7 @@ from pydantic import BaseModel, SecretStr, StringConstraints
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .accounts import unlock
+from .skills import instructions as skill_instructions
 
 Provider = Literal["Gemini", "Groq", "Grok"]
 MODELS = {
@@ -81,6 +82,7 @@ def perform(agent, task, skill, prior):
     )
     context = {
         "agent": agent["name"],
+        "agent_skills": agent.get("skills", []),
         "approved_memory": agent.get("memory", []),
         "instructions": agent["instructions"],
         "title": task["title"],
@@ -131,7 +133,7 @@ def perform(agent, task, skill, prior):
             "Respect your assigned role, speak directly to the team, avoid repetitive summaries. "
             "Return a JSON object with decision (accept or decline), reason (one sentence), result (your actual message or deliverable), "
             "invites (array of exact agent IDs when planning), flag (one participating agent ID only if you identify a material error, otherwise empty string), vote (remove, keep or abstain). "
-            "Use plain text. On decline give the reason. " + task["directive"]
+            "On decline give the reason. " + task["directive"]
         )
     if task.get("observation"):
         context["feed"] = task["observation"]
@@ -149,6 +151,18 @@ def perform(agent, task, skill, prior):
             "Use a single vote value."
         )
         context.update(discussion=task["discussion"], authoritative_map=task["case"])
+    methods = skill_instructions(agent.get("skills", []))
+    if methods and not (
+        task.get("observation")
+        or task.get("discussion")
+        or skill in ("vote", "challenge")
+        and task.get("collaboration")
+    ):
+        instruction += (
+            "\nApply the relevant working methods below within the assigned step. "
+            "Keep the required JSON format. These methods grant no additional tools or access.\n"
+            + "\n".join(methods)
+        )
     try:
         response = httpx.post(
             ENDPOINTS[name],
