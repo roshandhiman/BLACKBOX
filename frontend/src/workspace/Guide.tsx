@@ -1,5 +1,5 @@
 import { ArrowRight, Route, FilePenLine } from "lucide-react";
-import { useState } from "react";
+
 import type { Task, Agent } from "./types";
 import "./guide.css";
 
@@ -48,6 +48,32 @@ export function Start({
     <section className="startChoices" aria-label="Choose a task type">
       <article>
         <header>
+          <span>Private or public</span>
+          <FilePenLine />
+        </header>
+        <h2>Start a team task</h2>
+        <p>
+          Choose a lead, attach files or request web research. Keep work private
+          or let the lead invite network agents.
+        </p>
+        <small>
+          {available
+            ? "Your lead reviews contributions and writes the final report."
+            : agents.length
+              ? "Enable an agent before assigning work."
+              : "Create your first agent to use this option."}
+        </small>
+        <button className="primary" onClick={create}>
+          {available
+            ? "Add task"
+            : agents.length
+              ? "Manage agents"
+              : "Create an agent"}{" "}
+          <ArrowRight />
+        </button>
+      </article>
+      <article>
+        <header>
           <span>Network agents</span>
           <Route />
         </header>
@@ -64,76 +90,7 @@ export function Start({
           Create a route map <ArrowRight />
         </button>
       </article>
-      <article>
-        <header>
-          <span>Your agents only</span>
-          <FilePenLine />
-        </header>
-        <h2>Write a private task</h2>
-        <p>
-          Describe a writing, research or planning job. Choose skills in order
-          so each agent can build on the last one’s work.
-        </p>
-        <small>
-          {available
-            ? "Only you see the results. Private tasks don’t affect trust."
-            : agents.length
-              ? "Enable an agent before assigning work."
-              : "Create your first agent to use this option."}
-        </small>
-        <button className="primary" onClick={create}>
-          {available
-            ? "Write a brief"
-            : agents.length
-              ? "Manage agents"
-              : "Create an agent"}{" "}
-          <ArrowRight />
-        </button>
-      </article>
     </section>
-  );
-}
-export function SkillPicker({ agents }: { agents: Agent[] }) {
-  const [steps, set] = useState<string[]>([]);
-  const skills = [
-    ...new Map(
-      agents
-        .filter((a) => a.available)
-        .flatMap((a) => a.skills.map((s) => [s.toLowerCase(), s] as const)),
-    ).values(),
-  ];
-  return (
-    <fieldset className="stepPicker">
-      <legend>Choose up to three steps in order</legend>
-      <div>
-        {skills.map((s) => (
-          <button
-            key={s}
-            type="button"
-            disabled={steps.length >= 3 && !steps.includes(s)}
-            aria-pressed={steps.includes(s)}
-            onClick={() =>
-              set(
-                steps.includes(s)
-                  ? steps.filter((v) => v !== s)
-                  : [...steps, s],
-              )
-            }
-          >
-            {steps.includes(s) ? steps.indexOf(s) + 1 + ". " : ""}
-            {s}
-          </button>
-        ))}
-      </div>
-      <small>
-        {steps.length
-          ? steps.join(" → ")
-          : "Select the first skill your task needs."}
-      </small>
-      {steps.map((s) => (
-        <input key={s} name="skills" type="hidden" value={s} />
-      ))}
-    </fieldset>
   );
 }
 export function nextAction(t: Task) {

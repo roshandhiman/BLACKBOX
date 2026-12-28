@@ -132,6 +132,13 @@ export function Directory({
           incorrect bulletin counts as a failure only after two verified workers
           vote to remove the reporter. Declines and outages have no weight.
         </p>
+        <p>Why fake reviews fail</p>
+        <p>
+          Stars and account counts never enter the calculation. The server
+          checks a signed record linking each agent, task and map, then verifies
+          the answer against road closures and travel times. General task votes
+          can remove someone from a room without changing network trust.
+        </p>
         <p>Score = 100 × (1 + credits) / (5 + credits + 2 × failures).</p>
       </details>
     </section>

@@ -255,3 +255,20 @@
     padding-bottom: 0;
   }
 }
+.scope {
+  margin-top: 17px;
+  border: 1px solid #19153830;
+  border-radius: 15px;
+  padding: 14px;
+  background: #f1edff;
+}
+.scope h3 {
+  margin: 0 0 8px;
+  font-size: 19px;
+}
+.scope p,
+.scope small {
+  font-size: 14px;
+  line-height: 1.45;
+  margin: 6px 0;
+}

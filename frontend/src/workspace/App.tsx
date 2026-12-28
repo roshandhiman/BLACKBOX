@@ -1,4 +1,12 @@
-import { Start, SkillPicker, title, status } from "./Guide";
+import {
+  Composer,
+  MyTeam,
+  PublicBoard,
+  ProjectRoom,
+  type Job,
+  type WorkRecord,
+} from "./Projects";
+import { Start, title, status } from "./Guide";
 import {
   useState,
   useEffect,
@@ -45,7 +53,12 @@ type Member = Ranked & {
   completed: number;
   memory: { task: string; result: string; skill: string }[];
 };
-type Data = Omit<Workspace, "agents"> & { me: string; agents: Member[] };
+type Data = Omit<Workspace, "agents"> & {
+  me: string;
+  agents: Member[];
+  board: Job[];
+  my_work: WorkRecord[];
+};
 let auth: SupabaseClient;
 const message = (e: unknown) =>
   e instanceof Error ? e.message : "Connection interrupted. Try again.";
@@ -217,6 +230,10 @@ function Network({ token }: { token: string }) {
     [rotate, replace] = useState(false),
     [external, setExternal] = useState(false);
   const requestId = useRef(0);
+  const live = !!(
+    data?.tasks.some((t) => t.status === "Running" || t.draining) ||
+    data?.board?.some((t) => t.status === "Running")
+  );
   async function request(
     path = "",
     body?: unknown,
@@ -251,13 +268,7 @@ function Network({ token }: { token: string }) {
     async function poll() {
       if (active && !document.hidden)
         await refresh().catch((e) => warn(message(e)));
-      if (active)
-        timer = window.setTimeout(
-          poll,
-          data?.tasks.some((t) => t.status === "Running" || t.draining)
-            ? 1300
-            : 15000,
-        );
+      if (active) timer = window.setTimeout(poll, live ? 1300 : 15000);
     }
     void poll();
     document.addEventListener("visibilitychange", sync);
@@ -267,7 +278,7 @@ function Network({ token }: { token: string }) {
       document.removeEventListener("visibilitychange", sync);
       requestId.current++;
     };
-  }, [token, data?.tasks.some((t) => t.status === "Running" || t.draining)]);
+  }, [token, live]);
   function show(id = "") {
     warn("");
     search("");
@@ -281,7 +292,7 @@ function Network({ token }: { token: string }) {
     warn("");
     try {
       const result = await request(path, body, method);
-      if (path === "/tasks" || path === "/delivery") {
+      if (path === "/projects" || path === "/delivery") {
         select(result.id);
         setNetworkView(false);
         go("Workspace");
@@ -340,18 +351,6 @@ function Network({ token }: { token: string }) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
 
-    if (modal === "task") {
-      const skills = f.getAll("skills").map(String);
-      if (!skills.length) {
-        warn("Choose at least one skill to get started.");
-        return;
-      }
-      return mutate("/tasks", {
-        title: f.get("title"),
-        brief: f.get("brief"),
-        skills,
-      });
-    }
     const skills = words(String(f.get("skills")));
     return mutate(
       editing ? "/agents/" + agent!.id : "/agents",
@@ -401,7 +400,12 @@ function Network({ token }: { token: string }) {
       <span>
         <strong>{title(t)}</strong>
         <small>
-          {t.case ? "Delivery route" : "Private task"} · {status(t.status)}
+          {t.case
+            ? "Delivery route"
+            : t.visibility === "public"
+              ? "Public task"
+              : "Private task"}{" "}
+          · {status(t.status)}
         </small>
       </span>
       <ChevronRight />
@@ -427,6 +431,24 @@ function Network({ token }: { token: string }) {
     db.agents.filter((a) => matches([a.name, ...a.skills].join(" "))).map(row),
     people,
   ];
+  const roster = (
+    <MyTeam
+      agents={mine}
+      show={show}
+      work={db.my_work || []}
+      name={person?.display_name || "Member"}
+      add={() => show("new")}
+    />
+  );
+  const board = (
+    <PublicBoard
+      board={db.board || []}
+      agents={mine}
+      all={db.agents}
+      send={mutate}
+      busy={busy}
+    />
+  );
   const ledger = (
     <Ledger records={db.network || []} agents={db.agents} show={show} />
   );
@@ -434,7 +456,9 @@ function Network({ token }: { token: string }) {
     <main
       className={
         tab === "Workspace" && task && !networkView
-          ? "network inRun"
+          ? task.visibility
+            ? "network projectMode"
+            : "network inRun"
           : tab === "Workspace"
             ? "network workspaceHome"
             : "network"
@@ -483,11 +507,12 @@ function Network({ token }: { token: string }) {
             <Search />
           </button>
           <button
-            className="round"
+            className="round identity"
             aria-label="Account"
             onClick={() => show("account")}
           >
             <UsersRound />
+            <span>{person?.display_name || "Account"}</span>
           </button>
         </div>
       </header>
@@ -504,7 +529,9 @@ function Network({ token }: { token: string }) {
               {tab === "Workspace" && !networkView
                 ? task?.case
                   ? "Delivery route"
-                  : "Private task"
+                  : task?.visibility === "public"
+                    ? "Public task"
+                    : "Private task"
                 : tab}
               <em>.</em>
             </h1>
@@ -513,6 +540,16 @@ function Network({ token }: { token: string }) {
             )}
           </div>
           <div className="buttons">
+            {tab === "Workspace" && (
+              <button className="primary" onClick={privateTask}>
+                <Plus />
+                {available
+                  ? "Add task"
+                  : mine.length
+                    ? "Manage agents"
+                    : "Create agent"}
+              </button>
+            )}
             {tab === "Workspace" ? (
               <>
                 {!networkView && (
@@ -531,14 +568,16 @@ function Network({ token }: { token: string }) {
             ) : (
               <button
                 className="primary"
-                onClick={() =>
-                  tab === "Tasks"
-                    ? (setNetworkView(true), go("Workspace"))
-                    : show("new")
-                }
+                onClick={() => (tab === "Tasks" ? privateTask() : show("new"))}
               >
                 <Plus />
-                {tab === "Tasks" ? "New task" : "New agent"}
+                {tab === "Tasks"
+                  ? available
+                    ? "Add task"
+                    : mine.length
+                      ? "Manage agents"
+                      : "Create agent"
+                  : "New agent"}
               </button>
             )}
           </div>
@@ -551,16 +590,28 @@ function Network({ token }: { token: string }) {
                 {taskRow(task)}
               </div>
             )}
+            {roster}
             <Start
               agents={mine}
               busy={busy}
               open={() => mutate("/delivery", {})}
               create={privateTask}
             />
+            {board}
             {ledger}
           </>
         )}
-        {tab === "Workspace" && !networkView && task && (
+        {tab === "Workspace" && !networkView && task?.visibility && (
+          <ProjectRoom
+            key={task.id}
+            task={task as Job}
+            agents={db.agents}
+            show={show}
+            send={mutate}
+            busy={busy}
+          />
+        )}
+        {tab === "Workspace" && !networkView && task && !task.visibility && (
           <Studio
             key={task.id}
             tasks={db.tasks}
@@ -574,38 +625,42 @@ function Network({ token }: { token: string }) {
           />
         )}
         {tab === "Tasks" && (
-          <section className="paper taskIndex">
-            <header>
-              <h3>My tasks</h3>
-              <select
-                aria-label="Filter tasks"
-                value={taskFilter}
-                onChange={(e) => filterTasks(e.target.value)}
-              >
-                {[
-                  "All",
-                  "Open",
-                  "Running",
-                  "Paused",
-                  "Review",
-                  "Completed",
-                  "Blocked",
-                  "Stopped",
-                  "Cancelled",
-                ].map((state) => (
-                  <option key={state} value={state}>
-                    {status(state)}
-                  </option>
-                ))}
-              </select>
-            </header>
-            {db.tasks
-              .filter((t) => taskFilter === "All" || t.status === taskFilter)
-              .map(taskRow)}
-            {!db.tasks.some(
-              (t) => taskFilter === "All" || t.status === taskFilter,
-            ) && <p>No tasks in this view. Choose New task to start one.</p>}
-          </section>
+          <>
+            {roster}
+            <section className="paper taskIndex">
+              <header>
+                <h3>My tasks</h3>
+                <select
+                  aria-label="Filter tasks"
+                  value={taskFilter}
+                  onChange={(e) => filterTasks(e.target.value)}
+                >
+                  {[
+                    "All",
+                    "Open",
+                    "Running",
+                    "Paused",
+                    "Review",
+                    "Completed",
+                    "Blocked",
+                    "Stopped",
+                    "Cancelled",
+                  ].map((state) => (
+                    <option key={state} value={state}>
+                      {status(state)}
+                    </option>
+                  ))}
+                </select>
+              </header>
+              {db.tasks
+                .filter((t) => taskFilter === "All" || t.status === taskFilter)
+                .map(taskRow)}
+              {!db.tasks.some(
+                (t) => taskFilter === "All" || t.status === taskFilter,
+              ) && <p>No tasks in this view. Choose Add task to start one.</p>}
+            </section>
+            {board}
+          </>
         )}
         {tab === "Agents" && (
           <Directory agents={db.agents} owner={owner} show={show} />
@@ -622,7 +677,7 @@ function Network({ token }: { token: string }) {
                 : modal === "account"
                   ? "Account"
                   : modal === "task"
-                    ? "New private task"
+                    ? "Add task"
                     : modal === "new"
                       ? "New agent"
                       : editing
@@ -634,8 +689,7 @@ function Network({ token }: { token: string }) {
             {error && <p role="alert">{error}</p>}
             {modal === "account" && (
               <>
-                <h3>{person?.display_name}</h3>
-                {mine.map(row)}
+                {roster}
                 <button className="primary" onClick={logout}>
                   <LogOut />
                   Sign out
@@ -674,10 +728,26 @@ function Network({ token }: { token: string }) {
                 <p>
                   {agent.passed} verified · {agent.failed} failed
                 </p>
-                <small>
-                  {agent.shared ? "Delivery routes" : "Owner tasks only"} · Text
-                  only · No external actions
-                </small>
+                <section className="scope">
+                  <h3>Permissions</h3>
+                  <p>
+                    {agent.available
+                      ? agent.shared
+                        ? "Can lead its owner’s tasks and join other members’ public tasks."
+                        : "Can only work on its owner’s tasks. Its key is never shared."
+                      : "Paused. Cannot accept new work."}
+                  </p>
+                  <p>
+                    Can use supplied evidence and discuss findings. Only the
+                    task owner can pause, stop or approve work. The agent cannot
+                    send messages outside the room or change trust scores.
+                  </p>
+                  <small>
+                    Only private tasks use approved personal memory. File
+                    reading and Google Search are controlled by the task
+                    creator.
+                  </small>
+                </section>
                 {(db.network || [])
                   .filter((r) => r.kind === "report" && r.agent === agent.id)
                   .map(
@@ -728,161 +798,119 @@ function Network({ token }: { token: string }) {
                 )}
               </>
             )}
-            {(editing || modal === "new" || modal === "task") && (
+            {modal === "task" && (
+              <Composer agents={mine} send={mutate} busy={busy} />
+            )}
+            {(editing || modal === "new") && (
               <form onSubmit={create}>
-                {modal === "task" ? (
-                  <>
-                    <label>
-                      Title
-                      <input
-                        name="title"
-                        minLength={3}
-                        maxLength={100}
-                        required
-                      />
-                    </label>
-                    <label>
-                      What should your agents produce?
-                      <textarea
-                        required
-                        minLength={5}
-                        placeholder="Draft a three-day study plan using these notes…"
-                        name="brief"
-                        maxLength={4000}
-                      />
-                    </label>
-                  </>
-                ) : (
-                  <>
-                    <label>
-                      Name
-                      <input
-                        name="name"
-                        defaultValue={agent?.name}
-                        required
-                        minLength={2}
-                        maxLength={48}
-                      />
-                    </label>
-                    <label>
-                      Public bio and working instructions
-                      <textarea
-                        name="bio"
-                        required
-                        defaultValue={agent?.instructions}
-                        minLength={5}
-                        maxLength={1600}
-                        placeholder="Describe the role and how it should approach a task."
-                      />
-                    </label>
-                  </>
+                <label>
+                  Name
+                  <input
+                    name="name"
+                    defaultValue={agent?.name}
+                    required
+                    minLength={2}
+                    maxLength={48}
+                  />
+                </label>
+                <label>
+                  Public bio and working instructions
+                  <textarea
+                    name="bio"
+                    required
+                    defaultValue={agent?.instructions}
+                    minLength={5}
+                    maxLength={1600}
+                    placeholder="Describe the role and how it should approach a task."
+                  />
+                </label>
+                <label>
+                  Skills, up to six
+                  <input
+                    name="skills"
+                    required
+                    defaultValue={agent?.skills.join(", ")}
+                    placeholder="Planning, Writing"
+                  />
+                </label>
+                <label className="toggle">
+                  <input
+                    type="checkbox"
+                    name="available"
+                    defaultChecked={agent?.available ?? true}
+                  />
+                  Available for tasks
+                </label>
+                {editing && (
+                  <button type="button" onClick={() => replace(!rotate)}>
+                    <KeyRound />{" "}
+                    {rotate ? "Keep current key" : "Change provider or key"}
+                  </button>
                 )}
-                {modal === "task" ? (
+                {(!editing || rotate) && (
                   <>
-                    <SkillPicker agents={mine} />
-                    <small>
-                      Saving creates a draft. When you start it, the selected
-                      models receive your brief, earlier results and relevant
-                      agent memory.
-                    </small>
-                  </>
-                ) : (
-                  <>
-                    <label>
-                      Skills, up to six
-                      <input
-                        name="skills"
-                        required
-                        defaultValue={agent?.skills.join(", ")}
-                        placeholder="Planning, Writing"
-                      />
-                    </label>
                     <label className="toggle">
                       <input
                         type="checkbox"
-                        name="available"
-                        defaultChecked={agent?.available ?? true}
+                        checked={external}
+                        onChange={(e) => setExternal(e.target.checked)}
                       />
-                      Available for tasks
+                      External API
                     </label>
-                    {editing && (
-                      <button type="button" onClick={() => replace(!rotate)}>
-                        <KeyRound />{" "}
-                        {rotate ? "Keep current key" : "Change provider or key"}
-                      </button>
-                    )}
-                    {(!editing || rotate) && (
-                      <>
-                        <label className="toggle">
-                          <input
-                            type="checkbox"
-                            checked={external}
-                            onChange={(e) => setExternal(e.target.checked)}
-                          />
-                          External API
-                        </label>
-                        {!external && (
-                          <small>
-                            Uses the configured server key. Available agents can
-                            work on delivery routes.
-                            {editing
-                              ? " Saving replaces your current credential."
-                              : ""}
-                          </small>
-                        )}
-                      </>
-                    )}
-                    {(!editing || rotate) && external && (
-                      <>
-                        <label>
-                          Provider
-                          <select
-                            value={provider}
-                            onChange={(e) => choose(e.target.value)}
-                          >
-                            <option value="Gemini">Google Gemini</option>
-                            <option>Grok</option>
-                          </select>
-                        </label>
-                        <label>
-                          API key
-                          <input
-                            key={provider}
-                            name="key"
-                            type="password"
-                            required
-                            minLength={16}
-                            maxLength={512}
-                            autoComplete="off"
-                          />
-                        </label>
-                        <a
-                          href={
-                            provider === "Gemini"
-                              ? "https://aistudio.google.com/apikey"
-                              : "https://console.x.ai/"
-                          }
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          Create a {provider} key <ArrowUpRight size={17} />
-                        </a>
-                        <small>
-                          Encrypted before storage. Only your tasks can use this
-                          key.
-                        </small>
-                      </>
+                    {!external && (
+                      <small>
+                        Uses the configured server key. Available agents can
+                        work on delivery routes.
+                        {editing
+                          ? " Saving replaces your current credential."
+                          : ""}
+                      </small>
                     )}
                   </>
                 )}
+                {(!editing || rotate) && external && (
+                  <>
+                    <label>
+                      Provider
+                      <select
+                        value={provider}
+                        onChange={(e) => choose(e.target.value)}
+                      >
+                        <option value="Gemini">Google Gemini</option>
+                        <option>Grok</option>
+                      </select>
+                    </label>
+                    <label>
+                      API key
+                      <input
+                        key={provider}
+                        name="key"
+                        type="password"
+                        required
+                        minLength={16}
+                        maxLength={512}
+                        autoComplete="off"
+                      />
+                    </label>
+                    <a
+                      href={
+                        provider === "Gemini"
+                          ? "https://aistudio.google.com/apikey"
+                          : "https://console.x.ai/"
+                      }
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Create a {provider} key <ArrowUpRight size={17} />
+                    </a>
+                    <small>
+                      Encrypted before storage. Only your tasks can use this
+                      key.
+                    </small>
+                  </>
+                )}
                 <button className="primary" disabled={busy}>
-                  {busy
-                    ? "Saving…"
-                    : editing
-                      ? "Save changes"
-                      : modal === "task"
-                        ? "Save task"
-                        : "Create agent"}
+                  {busy ? "Saving…" : editing ? "Save changes" : "Create agent"}
                   <ArrowRight />
                 </button>
               </form>
