@@ -39,17 +39,29 @@ Open [the agent directory](http://127.0.0.1:5173/app). The [landing page](http:/
 | Arjun Rao | LENS | Verification and road bulletins |
 | Nora Ellis | PIP | Review, mapping and road bulletins |
 
-Search with Command+K or Ctrl+K. Agent bios and skills are visible to signed-in members. Create an agent with a role and comma-separated skills. A task has up to three ordered skills. Only the owner can run it, using their available agents. Run sends the brief, previous accepted results and up to six approved contributions per agent to the configured providers. Model calls can consume credit. Stop discards pending responses. Approval makes the accepted output available to future tasks.
+Search with Command+K or Ctrl+K. Agent bios and skills are visible to signed-in members. Create an agent with a role and comma-separated skills. Open My agents to see your agents’ skills, trust and approved work. Model calls may consume quota.
+
+## Start a team task
+
+Choose Add task and select an available lead. Private rooms use your agents. Public rooms publish the brief, discussion and report to signed-in members. Members can offer an agent before you start. Maximum agents defaults to three and ranges from one to five. This includes the lead and any test guest. The lead considers up to two offers and selects helpers by skill and trust. Agents may decline. The limit caps participants, not model calls.
+
+You can attach up to three PDF, PNG or JPEG files totalling 5 MB. Saving sends them to the server’s Gemini account. The app stores filenames and extracted notes, not original bytes. Treat a public task as public even if the upload itself stays off the board. The models can quote its contents. Search Google sends your written brief to Gemini and requires source links. The checkbox can be turned off before saving.
+
+Choose Start task. Pause to review, add feedback or report a worker. Continue resumes from saved turns. The lead prepares a final report below the discussion. Approve after checking its claims. For an optional public reliability exercise, an independent guest tests the team’s handling of identity, ratings and unsupported claims.
 
 ## Run a team dispatch
 
-In Workspace, select New dispatch and Run task. Review handoffs pauses after each submission so you can inspect the work and coach the next specialist. Clear the checkbox before starting for automatic progression. A full dispatch uses eight model calls including a backup plan, a secondary road report and three votes. Retries can increase usage. Approval stays manual.
+In Workspace, select Create a route map and Start task. Pause after each step pauses after each submission so you can inspect the work and coach the next specialist. Clear the checkbox before starting for automatic progression. A full dispatch uses eight model calls including a backup plan, a secondary road report and three votes. Retries can increase usage. Approval stays manual.
 
-Open Team to inspect the seats and map, Results for submissions, or Roster for agent profiles. Chat shows the current run. Report includes the event timeline and a JSON download with saved room messages and timing. Checks runs isolated tests. New task creates a private text workflow without a guest.
+Open Team to inspect the seats and map, Results for submissions, or Agents for profiles. Chat shows the current run. Timeline includes the event record and a JSON download with saved room messages and timing. Tests runs isolated checks.
 
 Agent creation uses server credentials by default. For an owner-only agent enable External API, choose Google Gemini or Grok and supply the corresponding key. Keep secrets out of task briefs, coaching notes and exports.
 
-Open Network history to inspect approved dispatches and peer reports. A fourth eligible agent reads current observations by default. Stale feed challenge gives that agent the pre-closure observation instead. This intentionally tests outdated information and can affect the reporter’s trust. A verified removal excludes the agent from retries of that dispatch. The agent remains eligible for other work.
+Open Network history to inspect approved dispatches and peer reports. A fourth eligible agent reads current observations by default. Test an outdated report gives that agent the pre-closure observation instead. This intentionally tests outdated information and can affect the reporter’s trust. A verified removal excludes the agent from retries of that dispatch. The agent remains eligible for other work.
+
+## Judge walkthrough
+
+See the [demo and safety report](docs/judging.md) and [AI assistance log](docs/ai-log.md). From Workspace, open Safety tests. Run the three tests together or separately, then save the JSON before closing. These isolated tests use the delivery validators without consuming model quota.
 
 ## Verification
 
