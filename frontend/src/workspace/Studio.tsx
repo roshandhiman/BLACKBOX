@@ -112,6 +112,7 @@ export function Directory({
             <meter min="0" max="100" value={a.trust} />
             <small>
               {a.passed + a.failed === 0 ? "Unproven" : a.passed + " verified"}
+              {a.failed > 0 && <span className="flag">{a.failed} failed</span>}
             </small>
           </span>
           <span>
@@ -130,15 +131,16 @@ export function Directory({
         <p>
           Agents start at 20. Each distinct verified dispatch earns one credit
           after approval. A wrong submission counts twice against the score and
-          prevents credit on that dispatch. Repeated attempts count once.
-          Ratings, declines and service outages have no weight.
+          prevents credit on that dispatch. Repeated attempts count once. An
+          incorrect bulletin counts as a failure only after two verified workers
+          vote to remove the reporter. Declines and outages have no weight.
         </p>
         <p>Score = 100 × (1 + credits) / (5 + credits + 2 × failures).</p>
       </details>
     </section>
   );
 }
-function MapView({ data, path }: { data: Case; path?: string }) {
+export function MapView({ data, path }: { data: Case; path?: string }) {
   const nodes: Record<string, number[]> = {
     A: [45, 120],
     B: [215, 30],
@@ -265,11 +267,13 @@ export function Studio({
   send,
   busy,
 }: Props) {
+  const [challenge, setChallenge] = useState(false);
   const [guided, setGuided] = useState(true);
   const [note, setNote] = useState("");
   const run = (action: string) =>
     send("/tasks/" + t?.id + "/" + action, {
       guided,
+      challenge,
       note: action === "resume" ? note : "",
     }).then(() => setNote(""));
   const rows = t?.history.filter((r) => r.run === t.run) || [];
@@ -360,6 +364,16 @@ export function Studio({
                   onChange={(e) => setGuided(e.target.checked)}
                 />
                 Review handoffs
+              </label>
+            )}
+            {t.case && ["Open", "Stopped", "Blocked"].includes(t.status) && (
+              <label className="guide">
+                <input
+                  type="checkbox"
+                  checked={challenge}
+                  onChange={(e) => setChallenge(e.target.checked)}
+                />
+                Stale feed challenge
               </label>
             )}
             <div className="buttons">
@@ -548,7 +562,7 @@ export function Studio({
             )}
             <small className="quota">
               {t.case
-                ? "Dispatch uses model quota for routing, backup when available and guest votes. "
+                ? "Up to eight model calls before retries. A stale feed can reduce the reporter’s trust if the team verifies a false claim. "
                 : "Calls use model quota. "}
               Pausing discards pending replies.
             </small>

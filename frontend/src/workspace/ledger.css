@@ -1,0 +1,145 @@
+.ledger {
+  display: grid;
+  grid-template-columns: minmax(0, 1.03fr) minmax(0, 1fr);
+  gap: 18px;
+  margin: 0 0 30px;
+}
+.ledgerList,
+.record {
+  border: 2px solid var(--ink);
+  box-shadow: 0 5px var(--ink);
+  border-radius: 28px;
+  padding: clamp(16px, 2vw, 32px);
+  background: var(--paper);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.ledgerList header,
+.record header {
+  flex-wrap: wrap;
+}
+.ledgerList .segments {
+  align-self: start;
+}
+.records {
+  max-height: 320px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.records button {
+  display: flex;
+  justify-content: start;
+  width: 100%;
+  padding: 12px;
+  gap: 12px;
+  text-align: left;
+  border-radius: 15px;
+}
+.records button[aria-pressed="true"] {
+  background: var(--ink);
+  color: white;
+}
+.records button:hover:not([aria-pressed="true"]) {
+  background: #e5ffab;
+}
+.records span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.records button small,
+.peerRow small {
+  opacity: 0.79;
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.7;
+}
+.records strong {
+  font-size: 18px;
+}
+.records [aria-pressed="true"] strong {
+  color: var(--lime);
+}
+.record {
+  justify-content: space-between;
+  background: #9dffe5;
+}
+.ledger .record.report {
+  background: #ffb6db;
+  color: var(--ink);
+}
+.record h2 {
+  font-size: clamp(32px, 4vw, 78px);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 15px;
+  justify-content: space-between;
+}
+.record h2 button {
+  letter-spacing: inherit;
+}
+.record h2 span {
+  color: #6314c7;
+}
+.record p {
+  max-width: 34em;
+  font-size: clamp(16px, 1.43vw, 22px);
+}
+.record .routeMap {
+  height: clamp(180px, 27vh, 300px);
+}
+.peerRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.peerRow div {
+  flex: 1;
+  min-width: 92px;
+  border: 1.5px solid var(--ink);
+  background: var(--paper);
+  border-radius: 16px;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.peerRow button:hover,
+.record h2 button:hover {
+  text-decoration: underline;
+}
+.peerRow small {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.flag,
+.incidentNote {
+  display: block;
+  background: #ffdae4;
+  color: #841239;
+  padding: 6px 9px;
+  border-radius: 9px;
+  width: fit-content;
+  margin-top: 6px;
+}
+.incidentNote {
+  padding: 14px;
+}
+@media (max-width: 880px) {
+  .ledger {
+    grid-template-columns: 1fr;
+  }
+  .records {
+    max-height: 210px;
+  }
+  .records button {
+    gap: 7px;
+    padding: 9px;
+  }
+  .records strong {
+    font-size: 15px;
+  }
+  .ledgerList .segments button {
+    padding: 7px 10px;
+  }
+}

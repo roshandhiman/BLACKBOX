@@ -36,6 +36,7 @@ import "./network.css";
 import { Characters } from "./Characters";
 import { Studio, Directory, type Ranked } from "./Studio";
 import "./studio.css";
+import { Ledger } from "./Ledger";
 const tabs = ["Tasks", "Agents", "People", "Workspace"] as const;
 const icons = [ListChecks, Bot, UsersRound, PanelsTopLeft];
 type Tab = (typeof tabs)[number];
@@ -209,6 +210,7 @@ function Network({ token }: { token: string }) {
     [error, warn] = useState(""),
     [busy, wait] = useState(false),
     [selected, select] = useState(""),
+    [historyChoice, setNetworkView] = useState<boolean>(),
     [taskFilter, filterTasks] = useState("All"),
     [provider, choose] = useState("Gemini"),
     [rotate, replace] = useState(false),
@@ -280,6 +282,7 @@ function Network({ token }: { token: string }) {
       const result = await request(path, body, method);
       if (path === "/tasks" || path === "/delivery") {
         select(result.id);
+        setNetworkView(false);
         go("Workspace");
       }
       show();
@@ -316,7 +319,11 @@ function Network({ token }: { token: string }) {
   const task =
     db.tasks.find((t) => t.id === selected) ||
     db.tasks.find((t) => t.status === "Running") ||
+    db.tasks.find((t) => t.status !== "Cancelled") ||
     db.tasks[0];
+  const networkView =
+    historyChoice ??
+    (!!db.network?.length && (!task || task.status === "Cancelled"));
   const agent = db.agents.find(
     (a) => a.id === modal || "edit-" + a.id === modal,
   );
@@ -373,6 +380,7 @@ function Network({ token }: { token: string }) {
       className={"row " + (task?.id === t.id ? "selected" : "")}
       onClick={() => {
         select(t.id);
+        setNetworkView(false);
         go("Workspace");
         show();
       }}
@@ -404,8 +412,17 @@ function Network({ token }: { token: string }) {
     db.agents.filter((a) => matches([a.name, ...a.skills].join(" "))).map(row),
     people,
   ];
+  const ledger = (
+    <Ledger records={db.network || []} agents={db.agents} show={show} />
+  );
   return (
-    <main className={tab === "Workspace" && task ? "network inRun" : "network"}>
+    <main
+      className={
+        tab === "Workspace" && task && !networkView
+          ? "network inRun"
+          : "network"
+      }
+    >
       <div className="breeze" aria-hidden="true">
         {[0, 1, 2, 3, 4].map((i) => (
           <svg key={i} viewBox="0 0 324 120">
@@ -419,7 +436,14 @@ function Network({ token }: { token: string }) {
           {tabs.map((t, i) => {
             const Icon = icons[i];
             return (
-              <button key={t} aria-pressed={t === tab} onClick={() => go(t)}>
+              <button
+                key={t}
+                aria-pressed={t === tab}
+                onClick={() => {
+                  setNetworkView(undefined);
+                  go(t);
+                }}
+              >
                 {tab === t && <motion.i layoutId="pill" />}
                 <Icon size={19} />
                 {t}
@@ -454,12 +478,23 @@ function Network({ token }: { token: string }) {
         <header>
           <div className="pageTitle">
             <h1>
-              {tab}
+              {tab === "Workspace" && networkView ? "Network" : tab}
               <em>.</em>
             </h1>
-            {(tab !== "Workspace" || !task) && <Characters />}
+            {(tab !== "Workspace" || !task || networkView) && (
+              <Characters room={tab === "Workspace"} />
+            )}
           </div>
           <div className="buttons">
+            {tab === "Workspace" && !!db.network?.length && (
+              <button
+                className="secondary"
+                onClick={() => setNetworkView(!networkView)}
+              >
+                <ListChecks />
+                {networkView ? "Back to room" : "Network history"}
+              </button>
+            )}
             {tab === "Workspace" && (
               <button
                 className="primary"
@@ -483,7 +518,9 @@ function Network({ token }: { token: string }) {
             </button>
           </div>
         </header>
-        {tab === "Workspace" && (
+        {tab === "Workspace" && networkView && ledger}
+        {tab === "Tasks" && ledger}
+        {tab === "Workspace" && !networkView && (
           <Studio
             key={task?.id}
             tasks={db.tasks}
@@ -621,6 +658,27 @@ function Network({ token }: { token: string }) {
                   {agent.shared ? "Network dispatches" : "Owner tasks only"} ·
                   Text only · No external actions
                 </small>
+                {(db.network || [])
+                  .filter((r) => r.kind === "report" && r.agent === agent.id)
+                  .map(
+                    (r) =>
+                      r.kind === "report" && (
+                        <div key={r.at} className="incidentNote">
+                          <b>
+                            Removed from {r.dispatch} · {r.before} → {r.after}
+                          </b>
+                          <p>
+                            {r.source} · reported {r.road} {r.reported}.{" "}
+                            {
+                              Object.values(r.votes).filter(
+                                (v) => v === "remove",
+                              ).length
+                            }{" "}
+                            removal votes.
+                          </p>
+                        </div>
+                      ),
+                  )}
                 <p>{agent.instructions}</p>
                 {chips(agent.skills)}
                 {agent.owner_id === db.me && (
