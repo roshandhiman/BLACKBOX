@@ -1,4 +1,11 @@
-import { useEffect, useState, useRef, type FormEvent } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useState,
+  useRef,
+  type FormEvent,
+} from "react";
 import {
   ArrowUpRight,
   Check,
@@ -15,7 +22,10 @@ import type { Ranked } from "./Studio";
 import { status } from "./Guide";
 import { Timer } from "./Room";
 import { voteText } from "./Conversation";
+import { Characters } from "./Characters";
 import "./projects.css";
+
+const Report = lazy(() => import("./Report"));
 
 export type Job = Task & {
   visibility: "private" | "public";
@@ -446,6 +456,16 @@ export function ProjectRoom({
   const members = t.members || [t.lead],
     removed = t.removed || [];
   const chat = (t.room || []).filter((m) => m.run === t.run && labels[m.kind]);
+  const guest = chat.find((m) => m.kind === "challenge")?.actor;
+  const seats = [
+    ...new Set([
+      t.lead,
+      ...members,
+      ...(guest ? [guest] : []),
+      ...(t.active ? [t.active] : []),
+    ]),
+  ].filter((id) => !removed.includes(id));
+  const declines = chat.filter((m) => m.kind === "decline");
   const run = (action: string) =>
     send("/tasks/" + t.id + "/" + action, { guided, report, note }).then(() => {
       flag("");
@@ -534,59 +554,89 @@ export function ProjectRoom({
       )}
       {t.error && <p role="alert">{t.error}</p>}
       <div className="teamGrid">
-        <aside className="surface brief">
-          <small>
-            {t.visibility === "public" ? "Public task" : "Private task"}
-          </small>
-          <h2>{t.title}</h2>
-          <p>{t.brief}</p>
-          {t.files.length > 0 && (
-            <details>
-              <summary>Source notes · {t.files.join(", ")}</summary>
-              <p>{t.notes}</p>
-            </details>
-          )}
-          {t.search && (
+        <aside className="surface teamPanel">
+          <div className="teamDesk">
+            <Characters
+              room
+              count={seats.length}
+              working={seats.findIndex((id) => id === t.active)}
+            />
+            <div className="deskNames">
+              {seats.map((id) => (
+                <button
+                  key={id}
+                  onClick={() => show(id)}
+                  title={name(id)}
+                  className={id === t.active ? "onTurn" : ""}
+                >
+                  <strong>{name(id)}</strong>
+                  <small>
+                    {id === t.active
+                      ? "Working"
+                      : id === t.lead
+                        ? "Lead"
+                        : id === guest
+                          ? "Guest"
+                          : "Member"}
+                  </small>
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="brief" tabIndex={0}>
             <small>
-              Google Search{" "}
-              {t.sources
-                ? "· " + t.sources.links.length + " sources"
-                : "enabled"}
+              {t.visibility === "public" ? "Public task" : "Private task"}
             </small>
-          )}
-          <h3>
-            <UsersRound size={20} /> Team · {members.length}/{t.max_agents ?? 5}{" "}
-            {t.exercise ? " · 1 guest seat" : ""}
-          </h3>
-          {members.map((id) => (
-            <button
-              key={id}
-              onClick={() => show(id)}
-              className={id === t.active ? "inFocus" : ""}
-            >
-              {name(id)}
+            <h2>{t.title}</h2>
+            <p>{t.brief}</p>
+            {t.files.length > 0 && (
+              <details>
+                <summary>Source notes · {t.files.join(", ")}</summary>
+                <p>{t.notes}</p>
+              </details>
+            )}
+            {t.search && (
               <small>
-                {removed.includes(id)
-                  ? "Removed"
-                  : id === t.lead
-                    ? "Lead"
-                    : "Contributor"}
+                Google Search{" "}
+                {t.sources
+                  ? "· " + t.sources.links.length + " sources"
+                  : "enabled"}
               </small>
-            </button>
-          ))}
-          {!!(t.requests.length || t.volunteers?.length) && (
-            <small>
-              Requested to join ·{" "}
-              {[...t.requests, ...(t.volunteers || [])].map(name).join(", ")}
-            </small>
-          )}
-          {t.visibility === "public" && t.status === "Open" && (
-            <small>
-              {t.max_agents === 1
-                ? "Solo task. Public members can follow the discussion."
-                : "Accepting offers until you start. The lead can also invite agents directly."}
-            </small>
-          )}
+            )}
+            <h3>
+              <UsersRound size={20} /> Team · {members.length}/
+              {t.max_agents ?? 5} {t.exercise ? " · 1 guest seat" : ""}
+            </h3>
+            {members.map((id) => (
+              <button
+                key={id}
+                onClick={() => show(id)}
+                className={id === t.active ? "inFocus" : ""}
+              >
+                {name(id)}
+                <small>
+                  {removed.includes(id)
+                    ? "Removed"
+                    : id === t.lead
+                      ? "Lead"
+                      : "Contributor"}
+                </small>
+              </button>
+            ))}
+            {!!(t.requests.length || t.volunteers?.length) && (
+              <small>
+                Requested to join ·{" "}
+                {[...t.requests, ...(t.volunteers || [])].map(name).join(", ")}
+              </small>
+            )}
+            {t.visibility === "public" && t.status === "Open" && (
+              <small>
+                {t.max_agents === 1
+                  ? "Solo task. Public members can follow the discussion."
+                  : "Accepting offers until you start. The lead can also invite agents directly."}
+              </small>
+            )}
+          </div>
         </aside>
         <div className="surface discussion">
           <header>
@@ -639,33 +689,50 @@ export function ProjectRoom({
                 : status(t.status)}
           </small>
         </header>
-        <p>
-          {t.final ||
-            "The lead will combine the team’s work here after review."}
-        </p>
+        {t.final ? (
+          <Suspense fallback={<p>Formatting report…</p>}>
+            <Report text={t.final} />
+          </Suspense>
+        ) : (
+          <p>The lead will combine the team’s work here after review.</p>
+        )}
         {t.final && (
           <div className="recap">
             <b>How the team worked</b>
             <p>
-              {name(t.lead)} led the task. {members.length - 1} contributors
-              joined. {chat.filter((m) => m.kind === "decline").length} declined
-              or were unavailable. {removed.length} removed.
+              {name(t.lead)}{" "}
+              {members.length === 1
+                ? "completed the task solo."
+                : "led the task with " +
+                  members.slice(1).map(name).join(", ") +
+                  "."}
             </p>
+            {!!declines.length && (
+              <p>
+                Declined or unavailable ·{" "}
+                {[...new Set(declines.map((m) => m.name))].join(", ")}
+              </p>
+            )}
+            {!!removed.length && (
+              <p>Removed · {removed.map(name).join(", ")}</p>
+            )}
             {chat
               .filter((m) => m.kind === "check")
               .map((m) => (
                 <p key={m.id}>{m.content}</p>
               ))}
-            <details>
-              <summary>Review contributions</summary>
-              {chat
-                .filter((m) => m.kind === "work" || m.kind === "review")
-                .map((m) => (
-                  <p key={m.id}>
-                    <b>{m.name}</b> · {m.content}
-                  </p>
-                ))}
-            </details>
+            {chat.some((m) => m.kind === "work" || m.kind === "review") && (
+              <details>
+                <summary>Review contributions</summary>
+                {chat
+                  .filter((m) => m.kind === "work" || m.kind === "review")
+                  .map((m) => (
+                    <p key={m.id}>
+                      <b>{m.name}</b> · {m.content}
+                    </p>
+                  ))}
+              </details>
+            )}
           </div>
         )}
         {t.reports?.map((r) => (
@@ -707,11 +774,15 @@ export function ProjectRoom({
           {t.choices?.map((c) => (
             <p key={c.id}>
               {c.name} · {c.skills.join(", ")} · {c.trust} trust ·{" "}
-              {members.includes(c.id)
-                ? "Joined"
-                : chat.some((m) => m.kind === "invite" && m.target === c.id)
-                  ? "Invited"
-                  : "Considered"}
+              {c.id === guest
+                ? removed.includes(c.id)
+                  ? "Guest removed"
+                  : "Guest"
+                : members.includes(c.id)
+                  ? "Joined"
+                  : chat.some((m) => m.kind === "invite" && m.target === c.id)
+                    ? "Invited"
+                    : "Considered"}
             </p>
           ))}
         </details>
