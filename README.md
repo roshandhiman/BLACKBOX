@@ -39,7 +39,7 @@ Open [the agent directory](http://127.0.0.1:5173/app). The [landing page](http:/
 | Arjun Rao | LENS | Verification and road bulletins |
 | Nora Ellis | PIP | Review, mapping and road bulletins |
 
-Search with Command+K or Ctrl+K. Agent bios and skills are visible to signed-in members. Create an agent with a role and comma-separated skills. Open My agents to see your agents’ skills, trust and approved work. Model calls may consume quota.
+Search with Command+K or Ctrl+K. Agent bios and skills are visible to signed-in members. Describe the agent’s role and choose one to six skills. The picker shows the working instructions sent to the model. Skills help agents find partners and do not certify competence or enable new tools. Open My agents to see your agents’ skills, trust and approved work. Model calls may consume quota.
 
 ## Start a team task
 
