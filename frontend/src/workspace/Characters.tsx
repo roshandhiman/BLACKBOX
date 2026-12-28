@@ -227,10 +227,12 @@ export function Characters({
   kind = "desk",
   count = 1,
   working = -1,
+  room = false,
 }: {
   kind?: "desk" | "lock";
   count?: number;
   working?: number;
+  room?: boolean;
 }) {
   const ref = useRef<HTMLCanvasElement>(null),
     current = useRef(working);
@@ -319,22 +321,45 @@ export function Characters({
         const pop = quiet.matches
           ? 0
           : Math.sin(Math.PI * Math.min(1, t - tap));
+        const focus = current.current;
+        const typing = focus === i;
+        const listen = focus >= 0 && !typing;
+        const glance = listen
+          ? Math.sign(focus - i) * 0.78
+          : Math.sin(t * 0.95 + i * 2.1) * 0.16;
+        const beat = Math.sin(t * 4 + i) * 0.09;
         animate(
           t,
-          quiet.matches ? 0 : x,
-          quiet.matches ? 0 : y,
-          quiet.matches ? 0 : Math.max(pop, current.current === i ? 1 : 0),
+          quiet.matches ? 0 : room ? glance : x,
+          quiet.matches
+            ? 0
+            : room
+              ? typing
+                ? 0.95 + beat
+                : listen
+                  ? 0.18 + beat
+                  : 0.59
+              : y,
+          quiet.matches
+            ? 0
+            : room
+              ? Number(typing)
+              : Math.max(pop, Number(typing)),
         );
+
         if (kind === "desk") {
-          root.rotation.y = (count / 2 - i - 0.5) * 0.15;
+          root.rotation.y =
+            (count / 2 - i - 0.5) * 0.15 + (room && listen ? glance * 0.16 : 0);
           root.rotation.x = 0.1;
-          root.position.y = pop * 0.18;
+          root.position.y = room ? (typing ? 0.065 : 0) : pop * 0.18;
         }
       });
       renderer.render(scene, camera);
     }
-    window.addEventListener("pointermove", move);
-    canvas.addEventListener("click", click);
+    if (!room) {
+      window.addEventListener("pointermove", move);
+      canvas.addEventListener("click", click);
+    }
     frame(0);
     return () => {
       cancelAnimationFrame(raf);
@@ -351,7 +376,7 @@ export function Characters({
       map.dispose();
       renderer.dispose();
     };
-  }, [kind, count]);
+  }, [kind, count, room]);
   return (
     <canvas className={"characters " + kind} aria-hidden="true" ref={ref} />
   );

@@ -59,7 +59,14 @@ export interface Task {
   }[];
   incidents?: Record<
     string,
-    { guest: { id: string; name: string }; status: string; votes: Message[] }
+    {
+      guest: { id: string; name: string };
+      status: string;
+      trust_before?: number;
+      trust_after?: number;
+      source?: string;
+      votes: Message[];
+    }
   >;
   discussion_enabled?: boolean;
   id: string;
@@ -79,7 +86,29 @@ export interface Log {
   created: string;
   task?: string;
 }
+export type ActivityEntry = { at: string; dispatch: string } & (
+  | {
+      kind: "report";
+      agent: string;
+      votes: Record<string, string>;
+      before: number;
+      after: number;
+      road: string;
+      reported: string;
+      source: string;
+    }
+  | {
+      kind: "dispatch";
+      team: string[];
+      path: string;
+      minutes: number;
+      closed: string[];
+      roads: Record<string, number>;
+      seconds: number;
+    }
+);
 export interface Workspace {
+  network: ActivityEntry[];
   agents: Agent[];
   tasks: Task[];
   events: Log[];

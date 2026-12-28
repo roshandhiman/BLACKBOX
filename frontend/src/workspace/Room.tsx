@@ -99,6 +99,11 @@ export function Room({
     };
   });
   const current = seats.findIndex((s) => s.agent?.id === task.active);
+  const incoming =
+    !incident && task.active && current === -1
+      ? agents.find((a) => a.id === task.active)
+      : undefined;
+  const guest = liveGuest ? incident.guest : incoming;
   const follow = useRef(true);
   const bottom = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -126,9 +131,36 @@ export function Room({
             roster
           ) : (
             <div className="stage">
+              <div className="deskStatus" aria-live="polite">
+                <span data-live={!!task.active} />
+                {task.active
+                  ? (agents.find((a) => a.id === task.active)?.name || "Team") +
+                    " · " +
+                    (messages
+                      .filter(
+                        (m) => m.kind === "call" || m.kind === "contingency",
+                      )
+                      .at(-1)?.content || "Working")
+                  : task.checkpoint
+                    ? "Waiting for you · " + task.checkpoint
+                    : task.status === "Completed"
+                      ? "Work approved"
+                      : task.status === "Review"
+                        ? "Ready for your review"
+                        : task.status === "Open"
+                          ? "Seats open · run to assemble a team"
+                          : task.status}
+              </div>
               <Characters
-                count={seats.length + Number(liveGuest)}
-                working={task.active ? current : -1}
+                room
+                count={seats.length + Number(!!guest)}
+                working={
+                  guest && task.active === guest.id
+                    ? seats.length
+                    : task.active
+                      ? current
+                      : -1
+                }
               />
               <div className="seats">
                 {seats.map(({ role, agent }) => (
@@ -150,18 +182,34 @@ export function Room({
                     </small>
                   </button>
                 ))}
-                {liveGuest && (
-                  <span className="guest">
-                    <strong>{incident.guest.name}</strong>
-                    <small>Guest · {incident.votes.length}/3 votes</small>
-                  </span>
+                {guest && (
+                  <button
+                    className="guest"
+                    disabled={!agents.some((a) => a.id === guest.id)}
+                    onClick={() => show(guest.id)}
+                  >
+                    <strong>{guest.name}</strong>
+                    <small>
+                      {incident
+                        ? "Guest · " + incident.votes.length + "/3 votes"
+                        : "Reading feed"}
+                    </small>
+                  </button>
                 )}
               </div>
               {incident && (
                 <div className="outcome">
                   {incident.guest.name} · {incident.status} ·{" "}
                   {incident.votes.filter((v) => v.vote === "remove").length}/3
-                  removal votes
+                  removal votes{" "}
+                  {incident.trust_before !== undefined && (
+                    <button onClick={() => show(incident.guest.id)}>
+                      · Trust {incident.trust_before}
+                      {incident.trust_after != null
+                        ? " → " + incident.trust_after
+                        : ""}
+                    </button>
+                  )}
                 </div>
               )}
               {children}

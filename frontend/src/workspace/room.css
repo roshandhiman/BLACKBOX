@@ -368,3 +368,40 @@
     animation: none;
   }
 }
+.stage .characters {
+  cursor: default;
+}
+.deskStatus {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  align-self: center;
+  font-size: 13px;
+  font-weight: 650;
+  background: #fffef7;
+  border: 1.5px solid var(--ink);
+  border-radius: 20px;
+  max-width: 100%;
+  padding: 6px 12px;
+  overflow-wrap: anywhere;
+}
+.deskStatus span {
+  flex: none;
+  background: #baa6ff;
+  width: 9px;
+  height: 9px;
+  border: 1px solid;
+  border-radius: 50%;
+}
+.deskStatus span[data-live="true"] {
+  background: #9eff59;
+  animation: deskPing 1.4s infinite;
+}
+@keyframes deskPing {
+  from {
+    box-shadow: 0 0 0 0 #70d929;
+  }
+  to {
+    box-shadow: 0 0 0 7px #70d92900;
+  }
+}
