@@ -1,3 +1,4 @@
+import { SkillPicker, SkillGuide } from "./Skills";
 import { Safety } from "./Safety";
 import {
   Composer,
@@ -63,11 +64,6 @@ type Data = Omit<Workspace, "agents"> & {
 let auth: SupabaseClient;
 const message = (e: unknown) =>
   e instanceof Error ? e.message : "Connection interrupted. Try again.";
-const words = (s: string) =>
-  s
-    .split(",")
-    .map((x) => x.trim())
-    .filter(Boolean);
 const logo = (
   <a href="/" className="logo" aria-label="Blackbox home">
     <Box size={29} strokeWidth={2.4} />
@@ -352,7 +348,14 @@ function Network({ token }: { token: string }) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
 
-    const skills = words(String(f.get("skills")));
+    const skills = f.getAll("skills").map(String);
+    if (!skills.length) {
+      warn("Choose at least one skill before saving.");
+      e.currentTarget
+        .querySelector<HTMLInputElement>(".skillFilter input")
+        ?.focus();
+      return;
+    }
     return mutate(
       editing ? "/agents/" + agent!.id : "/agents",
       {
@@ -782,6 +785,7 @@ function Network({ token }: { token: string }) {
                   )}
                 <p>{agent.instructions}</p>
                 {chips(agent.skills)}
+                <SkillGuide catalog={db.skill_catalog} initial={agent.skills} />
                 {agent.owner_id === db.me && (
                   <>
                     <button
@@ -830,18 +834,13 @@ function Network({ token }: { token: string }) {
                     defaultValue={agent?.instructions}
                     minLength={5}
                     maxLength={1600}
-                    placeholder="Describe the role and how it should approach a task."
+                    placeholder="For example, write short articles for beginners using everyday language."
                   />
                 </label>
-                <label>
-                  Skills, up to six
-                  <input
-                    name="skills"
-                    required
-                    defaultValue={agent?.skills.join(", ")}
-                    placeholder="Planning, Writing"
-                  />
-                </label>
+                <SkillPicker
+                  catalog={db.skill_catalog}
+                  initial={agent?.skills}
+                />
                 <label className="toggle">
                   <input
                     type="checkbox"
