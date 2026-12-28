@@ -1,3 +1,4 @@
+import { Safety } from "./Safety";
 import {
   Composer,
   MyTeam,
@@ -552,6 +553,11 @@ function Network({ token }: { token: string }) {
             )}
             {tab === "Workspace" ? (
               <>
+                {networkView && (
+                  <button className="secondary" onClick={() => show("safety")}>
+                    Safety tests
+                  </button>
+                )}
                 {!networkView && (
                   <button
                     className="secondary"
@@ -672,21 +678,24 @@ function Network({ token }: { token: string }) {
           <Dialog
             key={modal}
             title={
-              modal === "search"
-                ? "Search"
-                : modal === "account"
-                  ? "Account"
-                  : modal === "task"
-                    ? "Add task"
-                    : modal === "new"
-                      ? "New agent"
-                      : editing
-                        ? "Edit agent"
-                        : agent?.name || member?.display_name || "Profile"
+              modal === "safety"
+                ? "Safety tests"
+                : modal === "search"
+                  ? "Search"
+                  : modal === "account"
+                    ? "Account"
+                    : modal === "task"
+                      ? "Add task"
+                      : modal === "new"
+                        ? "New agent"
+                        : editing
+                          ? "Edit agent"
+                          : agent?.name || member?.display_name || "Profile"
             }
             close={() => show()}
           >
             {error && <p role="alert">{error}</p>}
+            {modal === "safety" && <Safety request={request} />}
             {modal === "account" && (
               <>
                 {roster}
