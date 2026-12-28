@@ -89,3 +89,24 @@ test("scroll offsets align to formations and clamp overscroll", () => {
   assert.equal(progressAt(8), last);
   assert.equal(offsets.length, last + 1);
 });
+
+test("letter wave keeps the opening steady and reverses on scroll", async () => {
+  const { letterTurn } = await import(
+    "data:text/javascript;base64," + Buffer.from(outputText).toString("base64")
+  );
+  const start = letterTurn(0, 0);
+  assert.deepEqual(start, { lift: 0, pitch: 0, twist: 0 });
+  assert.ok(letterTurn(0.35, 0).pitch > letterTurn(0.35, 7).pitch);
+  assert.deepEqual(letterTurn(1, 0), letterTurn(1, 7));
+  assert.deepEqual(letterTurn(0, 0), start);
+});
+test("banking is bounded, directional and comes to rest", async () => {
+  const { bank } = await import(
+    "data:text/javascript;base64," + Buffer.from(outputText).toString("base64")
+  );
+  let velocity = bank(0, 1000, 0.05);
+  assert.ok(velocity > 0 && velocity < 1);
+  assert.equal(velocity, -bank(0, -1000, 0.05));
+  for (let i = 0; i < 120; i++) velocity = bank(velocity, 0, 1 / 60);
+  assert.ok(velocity < 0.00001);
+});
