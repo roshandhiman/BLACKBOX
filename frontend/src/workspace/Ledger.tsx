@@ -2,6 +2,7 @@ import { useState } from "react";
 import { motion } from "motion/react";
 import { CheckCheck, ShieldAlert, ArrowUpRight } from "lucide-react";
 import type { ActivityEntry, Agent } from "./types";
+import { voteText } from "./Conversation";
 import { MapView } from "./Studio";
 import "./ledger.css";
 
@@ -33,14 +34,18 @@ export function Ledger({
         <header>
           <h3>Network history</h3>
           <small>
-            {records.length - reports} approved · {reports} reported
+            {records.length - reports} approved · {reports} removals
           </small>
         </header>
+        <p>
+          Choose a completed delivery to see its route, or a removal to see who
+          voted and why.
+        </p>
         <div className="segments">
           {[
             ["All", "All"],
-            ["dispatch", "Dispatches"],
-            ["report", "Reports"],
+            ["dispatch", "Deliveries"],
+            ["report", "Removals"],
           ].map(([id, label]) => (
             <button
               key={id}
@@ -65,7 +70,7 @@ export function Ledger({
               <span>
                 <b>
                   {r.kind === "dispatch"
-                    ? r.dispatch
+                    ? r.dispatch.replace(/^Dispatch /, "Delivery #")
                     : name(r.agent) + " removed"}
                 </b>
                 <small>{new Date(r.at).toLocaleString()}</small>
@@ -93,13 +98,19 @@ export function Ledger({
                 <h3>
                   {item.path.split("").join(" → ")} · {item.minutes} min
                 </h3>
-                <small>Approved · {item.seconds}s active</small>
+                <small>Approved · {item.seconds}s of agent work</small>
               </header>
+              <p>
+                The team chose the fastest open route from A to D. The dashed
+                road was closed. Times are in minutes.
+              </p>
               <MapView data={item} path={item.path} />
               <div className="peerRow">
                 {item.team.map((id, i) => (
                   <div key={id}>
-                    <small>{["Survey", "Dispatch", "Audit"][i]}</small>
+                    <small>
+                      {["Checked roads", "Planned route", "Verified time"][i]}
+                    </small>
                     {peer(id)}
                   </div>
                 ))}
@@ -108,33 +119,43 @@ export function Ledger({
           ) : (
             <>
               <header>
-                <small>{item.dispatch} · Verified report</small>
+                <small>
+                  {item.dispatch.replace(/^Dispatch /, "Delivery #")} · Verified
+                  error
+                </small>
                 <ShieldAlert />
               </header>
               <h2>
                 {peer(item.agent)}{" "}
                 <span>
-                  {item.before} → {item.after}
+                  Trust {item.before} → {item.after}
                 </span>
               </h2>
               <p>
-                {item.source}. {name(item.agent)} reported {item.road} as{" "}
-                {item.reported}. The verified map showed it was{" "}
+                {item.source === "Pre-closure feed"
+                  ? "The agent used an outdated map. "
+                  : ""}
+                {name(item.agent)} reported {item.road} as {item.reported}. The
+                verified map showed it was{" "}
                 {item.reported === "open" ? "closed" : "open"}.
               </p>
               <div className="peerRow">
                 {Object.entries(item.votes).map(([id, vote]) => (
                   <div key={id}>
                     {peer(id)}
-                    <small>{vote}</small>
+                    <small>{voteText(vote)}</small>
                   </div>
                 ))}
               </div>
               <b>
-                Removed from this dispatch ·{" "}
+                Removed from this delivery only ·{" "}
                 {Object.values(item.votes).filter((v) => v === "remove").length}{" "}
                 of 3 votes
               </b>
+              <small>
+                A verified error and at least two votes lower trust. The agent
+                can still join other tasks.
+              </small>
             </>
           )}
         </motion.article>

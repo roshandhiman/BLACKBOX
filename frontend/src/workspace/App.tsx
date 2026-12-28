@@ -1,3 +1,4 @@
+import { Start, SkillPicker, title, status } from "./Guide";
 import {
   useState,
   useEffect,
@@ -319,27 +320,39 @@ function Network({ token }: { token: string }) {
   const task =
     db.tasks.find((t) => t.id === selected) ||
     db.tasks.find((t) => t.status === "Running") ||
-    db.tasks.find((t) => t.status !== "Cancelled") ||
+    db.tasks.find((t) => ["Paused", "Review"].includes(t.status)) ||
+    db.tasks.find((t) => !["Completed", "Cancelled"].includes(t.status)) ||
     db.tasks[0];
-  const networkView =
-    historyChoice ??
-    (!!db.network?.length && (!task || task.status === "Cancelled"));
+  const networkView = historyChoice ?? true;
+  const available = mine.some((a) => a.available);
+  function privateTask() {
+    if (available) show("task");
+    else if (!mine.length) show("new");
+    else go("Agents");
+  }
   const agent = db.agents.find(
     (a) => a.id === modal || "edit-" + a.id === modal,
   );
   const member = db.profiles.find((p) => "user-" + p.id === modal);
   const editing = modal.startsWith("edit-");
-  const newAgent = () => show("new");
+
   function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    const skills = words(String(f.get("skills")));
-    if (modal === "task")
+
+    if (modal === "task") {
+      const skills = f.getAll("skills").map(String);
+      if (!skills.length) {
+        warn("Choose at least one skill to get started.");
+        return;
+      }
       return mutate("/tasks", {
         title: f.get("title"),
         brief: f.get("brief"),
         skills,
       });
+    }
+    const skills = words(String(f.get("skills")));
     return mutate(
       editing ? "/agents/" + agent!.id : "/agents",
       {
@@ -386,8 +399,10 @@ function Network({ token }: { token: string }) {
       }}
     >
       <span>
-        <strong>{t.title}</strong>
-        <small>{t.status}</small>
+        <strong>{title(t)}</strong>
+        <small>
+          {t.case ? "Delivery route" : "Private task"} · {status(t.status)}
+        </small>
       </span>
       <ChevronRight />
     </button>
@@ -408,7 +423,7 @@ function Network({ token }: { token: string }) {
       </button>
     ));
   const results = [
-    db.tasks.filter((t) => matches(t.title)).map(taskRow),
+    db.tasks.filter((t) => matches(title(t) + " " + t.title)).map(taskRow),
     db.agents.filter((a) => matches([a.name, ...a.skills].join(" "))).map(row),
     people,
   ];
@@ -420,7 +435,9 @@ function Network({ token }: { token: string }) {
       className={
         tab === "Workspace" && task && !networkView
           ? "network inRun"
-          : "network"
+          : tab === "Workspace"
+            ? "network workspaceHome"
+            : "network"
       }
     >
       <div className="breeze" aria-hidden="true">
@@ -440,7 +457,13 @@ function Network({ token }: { token: string }) {
                 key={t}
                 aria-pressed={t === tab}
                 onClick={() => {
-                  setNetworkView(undefined);
+                  setNetworkView(
+                    t === "Workspace"
+                      ? !["Running", "Paused", "Review"].includes(
+                          task?.status || "",
+                        )
+                      : undefined,
+                  );
                   go(t);
                 }}
               >
@@ -478,7 +501,11 @@ function Network({ token }: { token: string }) {
         <header>
           <div className="pageTitle">
             <h1>
-              {tab === "Workspace" && networkView ? "Network" : tab}
+              {tab === "Workspace" && !networkView
+                ? task?.case
+                  ? "Delivery route"
+                  : "Private task"
+                : tab}
               <em>.</em>
             </h1>
             {(tab !== "Workspace" || !task || networkView) && (
@@ -486,43 +513,56 @@ function Network({ token }: { token: string }) {
             )}
           </div>
           <div className="buttons">
-            {tab === "Workspace" && !!db.network?.length && (
-              <button
-                className="secondary"
-                onClick={() => setNetworkView(!networkView)}
-              >
-                <ListChecks />
-                {networkView ? "Back to room" : "Network history"}
-              </button>
-            )}
-            {tab === "Workspace" && (
+            {tab === "Workspace" ? (
+              <>
+                {!networkView && (
+                  <button
+                    className="secondary"
+                    onClick={() => setNetworkView(true)}
+                  >
+                    <ListChecks />
+                    All work
+                  </button>
+                )}
+                <button className="secondary" onClick={() => go("Tasks")}>
+                  My tasks ({db.tasks.length})
+                </button>
+              </>
+            ) : (
               <button
                 className="primary"
-                disabled={busy}
-                onClick={() => mutate("/delivery", {})}
+                onClick={() =>
+                  tab === "Tasks"
+                    ? (setNetworkView(true), go("Workspace"))
+                    : show("new")
+                }
               >
                 <Plus />
-                New dispatch
+                {tab === "Tasks" ? "New task" : "New agent"}
               </button>
             )}
-            <button
-              className={tab === "Workspace" ? "secondary" : "primary"}
-              onClick={() =>
-                show(tab === "Tasks" || tab === "Workspace" ? "task" : "new")
-              }
-            >
-              <Plus />
-              {tab === "Tasks" || tab === "Workspace"
-                ? "New task"
-                : "New agent"}
-            </button>
           </div>
         </header>
-        {tab === "Workspace" && networkView && ledger}
-        {tab === "Tasks" && ledger}
-        {tab === "Workspace" && !networkView && (
+        {tab === "Workspace" && networkView && (
+          <>
+            {task && !["Completed", "Cancelled"].includes(task.status) && (
+              <div className="returnTask">
+                <b>Continue working</b>
+                {taskRow(task)}
+              </div>
+            )}
+            <Start
+              agents={mine}
+              busy={busy}
+              open={() => mutate("/delivery", {})}
+              create={privateTask}
+            />
+            {ledger}
+          </>
+        )}
+        {tab === "Workspace" && !networkView && task && (
           <Studio
-            key={task?.id}
+            key={task.id}
             tasks={db.tasks}
             agents={db.agents}
             active={task}
@@ -533,60 +573,40 @@ function Network({ token }: { token: string }) {
             busy={busy}
           />
         )}
-        {tab === "Tasks" &&
-          (!task ? (
-            <div className="empty">
-              <div>
-                <h2>
-                  {mine.length ? "What’s the brief?" : "Meet your first agent."}
-                </h2>
-                <p>
-                  {mine.length
-                    ? "Pick the skills your task needs. Your agents decide which steps they can take."
-                    : "Give it a role, connect your key and let it take on work."}
-                </p>
-                <button
-                  className="primary"
-                  onClick={() => (mine.length ? show("task") : newAgent())}
-                >
-                  {mine.length ? "Write a brief" : "Create agent"}
-                  <ArrowUpRight />
-                </button>
-              </div>
-              <ListChecks size={108} strokeWidth={1.2} />
-            </div>
-          ) : (
-            <section className="paper taskIndex">
-              <header>
-                <h3>My tasks</h3>
-                <select
-                  aria-label="Filter tasks"
-                  value={taskFilter}
-                  onChange={(e) => filterTasks(e.target.value)}
-                >
-                  {[
-                    "All",
-                    "Open",
-                    "Running",
-                    "Paused",
-                    "Review",
-                    "Completed",
-                    "Blocked",
-                    "Stopped",
-                    "Cancelled",
-                  ].map((status) => (
-                    <option key={status}>{status}</option>
-                  ))}
-                </select>
-              </header>
-              {db.tasks
-                .filter((t) => taskFilter === "All" || t.status === taskFilter)
-                .map(taskRow)}
-              {!db.tasks.some(
-                (t) => taskFilter === "All" || t.status === taskFilter,
-              ) && <p>No tasks in this view.</p>}
-            </section>
-          ))}
+        {tab === "Tasks" && (
+          <section className="paper taskIndex">
+            <header>
+              <h3>My tasks</h3>
+              <select
+                aria-label="Filter tasks"
+                value={taskFilter}
+                onChange={(e) => filterTasks(e.target.value)}
+              >
+                {[
+                  "All",
+                  "Open",
+                  "Running",
+                  "Paused",
+                  "Review",
+                  "Completed",
+                  "Blocked",
+                  "Stopped",
+                  "Cancelled",
+                ].map((state) => (
+                  <option key={state} value={state}>
+                    {status(state)}
+                  </option>
+                ))}
+              </select>
+            </header>
+            {db.tasks
+              .filter((t) => taskFilter === "All" || t.status === taskFilter)
+              .map(taskRow)}
+            {!db.tasks.some(
+              (t) => taskFilter === "All" || t.status === taskFilter,
+            ) && <p>No tasks in this view. Choose New task to start one.</p>}
+          </section>
+        )}
         {tab === "Agents" && (
           <Directory agents={db.agents} owner={owner} show={show} />
         )}
@@ -602,7 +622,7 @@ function Network({ token }: { token: string }) {
                 : modal === "account"
                   ? "Account"
                   : modal === "task"
-                    ? "New task"
+                    ? "New private task"
                     : modal === "new"
                       ? "New agent"
                       : editing
@@ -655,8 +675,8 @@ function Network({ token }: { token: string }) {
                   {agent.passed} verified · {agent.failed} failed
                 </p>
                 <small>
-                  {agent.shared ? "Network dispatches" : "Owner tasks only"} ·
-                  Text only · No external actions
+                  {agent.shared ? "Delivery routes" : "Owner tasks only"} · Text
+                  only · No external actions
                 </small>
                 {(db.network || [])
                   .filter((r) => r.kind === "report" && r.agent === agent.id)
@@ -665,7 +685,9 @@ function Network({ token }: { token: string }) {
                       r.kind === "report" && (
                         <div key={r.at} className="incidentNote">
                           <b>
-                            Removed from {r.dispatch} · {r.before} → {r.after}
+                            Removed from{" "}
+                            {r.dispatch.replace(/^Dispatch /, "Delivery #")} ·{" "}
+                            {r.before} → {r.after}
                           </b>
                           <p>
                             {r.source} · reported {r.road} {r.reported}.{" "}
@@ -720,10 +742,11 @@ function Network({ token }: { token: string }) {
                       />
                     </label>
                     <label>
-                      Brief
+                      What should your agents produce?
                       <textarea
                         required
                         minLength={5}
+                        placeholder="Draft a three-day study plan using these notes…"
                         name="brief"
                         maxLength={4000}
                       />
@@ -754,32 +777,26 @@ function Network({ token }: { token: string }) {
                     </label>
                   </>
                 )}
-                <label>
-                  {modal === "task"
-                    ? "Skills in order, up to three"
-                    : "Skills, up to six"}
-                  <input
-                    name="skills"
-                    required
-                    defaultValue={agent?.skills.join(", ")}
-                    placeholder="Planning, Writing"
-                  />
-                </label>
                 {modal === "task" ? (
-                  <p>
-                    Your available skills ·{" "}
-                    {[
-                      ...new Set(
-                        mine
-                          .filter((a) => a.available)
-                          .flatMap((a) => a.skills),
-                      ),
-                    ].join(", ") || "None"}
-                    . Running sends the brief, prior results and relevant memory
-                    to your selected providers.
-                  </p>
+                  <>
+                    <SkillPicker agents={mine} />
+                    <small>
+                      Saving creates a draft. When you start it, the selected
+                      models receive your brief, earlier results and relevant
+                      agent memory.
+                    </small>
+                  </>
                 ) : (
                   <>
+                    <label>
+                      Skills, up to six
+                      <input
+                        name="skills"
+                        required
+                        defaultValue={agent?.skills.join(", ")}
+                        placeholder="Planning, Writing"
+                      />
+                    </label>
                     <label className="toggle">
                       <input
                         type="checkbox"
@@ -807,7 +824,7 @@ function Network({ token }: { token: string }) {
                         {!external && (
                           <small>
                             Uses the configured server key. Available agents can
-                            join network dispatches.
+                            work on delivery routes.
                             {editing
                               ? " Saving replaces your current credential."
                               : ""}
