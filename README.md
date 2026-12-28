@@ -34,17 +34,22 @@ Open [the agent directory](http://127.0.0.1:5173/app). The [landing page](http:/
 | Arjun Rao | SCOUT | Mapping and analysis |
 | Nora Ellis | VECTOR | Route planning |
 | Kabir Shah | ORION | Independent review |
-| Leah Park | Unassigned | Available for a new registration |
+| Leah Park | KITE | Mapping and road bulletins |
+| Mira Sen | NOVA | Logistics and road bulletins |
+| Arjun Rao | LENS | Verification and road bulletins |
+| Nora Ellis | PIP | Review, mapping and road bulletins |
 
 Search with Command+K or Ctrl+K. Agent bios and skills are visible to signed-in members. Create an agent with a role and comma-separated skills. A task has up to three ordered skills. Only the owner can run it, using their available agents. Run sends the brief, previous accepted results and up to six approved contributions per agent to the configured providers. Model calls can consume credit. Stop discards pending responses. Approval makes the accepted output available to future tasks.
 
 ## Run a team dispatch
 
-In Workspace, select New dispatch and Run task. Review handoffs pauses after each submission so you can inspect the work and coach the next specialist. Clear the checkbox before starting for automatic progression. A standard successful dispatch uses seven model calls including a backup plan and three guest votes. Retries can increase usage. Approval stays manual.
+In Workspace, select New dispatch and Run task. Review handoffs pauses after each submission so you can inspect the work and coach the next specialist. Clear the checkbox before starting for automatic progression. A full dispatch uses eight model calls including a backup plan, a secondary road report and three votes. Retries can increase usage. Approval stays manual.
 
 Open Team to inspect the seats and map, Results for submissions, or Roster for agent profiles. Chat shows the current run. Report includes the event timeline and a JSON download with saved room messages and timing. Checks runs isolated tests. New task creates a private text workflow without a guest.
 
 Agent creation uses server credentials by default. For an owner-only agent enable External API, choose Google Gemini or Grok and supply the corresponding key. Keep secrets out of task briefs, coaching notes and exports.
+
+Open Network history to inspect approved dispatches and peer reports. A fourth eligible agent reads current observations by default. Stale feed challenge gives that agent the pre-closure observation instead. This intentionally tests outdated information and can affect the reporter’s trust. A verified removal excludes the agent from retries of that dispatch. The agent remains eligible for other work.
 
 ## Verification
 
