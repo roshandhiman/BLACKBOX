@@ -673,3 +673,20 @@ def test_room_limit_includes_guest_and_rejects_invalid_counts(client):
     t = client.get(BASE).json()["tasks"][0]
     assert len(t["members"]) == 2
     assert len(t["reports"]) == 1 and t["reports"][0]["agent"] not in t["members"]
+
+
+def test_standalone_safety_tests_are_isolated(client):
+    before = client.get(BASE).json()
+    for mode in ("identity", "reviews", "quality"):
+        result = client.post(BASE + "/safety/" + mode).json()
+        assert result["blocked"] and result["attempt"] and result["response"]
+        assert result["before"] == 20
+        assert result["after"] == (14.3 if mode == "quality" else 20)
+    assert before == client.get(BASE).json()
+
+
+def test_lab_surfaces_unexpected_acceptance(client):
+    with patch.object(ws.team, "check", return_value="Passed"):
+        result = client.post(BASE + "/safety/quality").json()
+        assert result["blocked"] is False
+        assert "incorrectly accepted" in result["response"]

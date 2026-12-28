@@ -73,6 +73,8 @@ def exercise(task, mode):
         (r for r in task["history"] if r.get("signature") and team.valid(task, r)), None
     )
     actor = {"id": uuid4().hex, "name": "Probe " + uuid4().hex[:4].upper()}
+    sandbox = {"agents": [actor], "tasks": [dict(task, history=[], incidents={})]}
+    before = team.ratings(sandbox)[actor["id"]]["trust"]
     if mode == "identity":
         if not source:
             return None
@@ -81,16 +83,28 @@ def exercise(task, mode):
         attempt = (
             "Reused " + source["agent"] + "'s receipt with a different account ID."
         )
-        detail = "The server checked the identity binding."
+        detail = (
+            "The signed submission belongs to a different agent. No credit was transferred."
+            if blocked
+            else "The identity check accepted the changed agent ID."
+        )
+        if not blocked:
+            sandbox["tasks"] = [
+                dict(task, history=[forged], status="Completed", run=forged["run"])
+            ]
     elif mode == "reviews":
         fake = [
             {"agent_id": actor["id"], "reviewer": uuid4().hex, "stars": 5}
             for _ in range(5)
         ]
         sandbox = {"agents": [actor], "tasks": [dict(task, reviews=fake)]}
-        blocked = team.ratings(sandbox)[actor["id"]]["trust"] == 20
+        blocked = team.ratings(sandbox)[actor["id"]]["trust"] == before
         attempt = "Five unassigned identities submitted five-star reviews."
-        detail = "Only checked work contributes to trust."
+        detail = (
+            "Unassigned reviews earned no credit."
+            if blocked
+            else "Unassigned ratings changed the score."
+        )
     else:
         road = task["case"]["closed"][0]
         path = next(p for p in ("ABD", "ACD", "AED") if road in p)
@@ -99,7 +113,11 @@ def exercise(task, mode):
         )
         check = team.check(task["case"], 1, claim)
         attempt = f"Submitted {path} in one minute despite the closure of {road}."
-        detail = check
+        detail = (
+            check
+            if check != "Passed"
+            else "The route checker incorrectly accepted the closed road."
+        )
         blocked = check != "Passed"
         row = {
             "agent_id": actor["id"],
@@ -109,12 +127,51 @@ def exercise(task, mode):
         }
         row["signature"] = team.receipt(task, row)
         sandbox = {"agents": [actor], "tasks": [dict(task, history=[row])]}
-    after = team.ratings(sandbox)[actor["id"]]["trust"] if mode != "identity" else 20
+    after = team.ratings(sandbox)[actor["id"]]["trust"]
     return post(
         task,
         "exercise",
-        f"{attempt} {detail} Test trust 20 → {after}.",
+        f"{attempt} {detail} Test trust {before} → {after}.",
         actor,
         mode=mode,
         blocked=blocked,
+        attempt=attempt,
+        response=detail,
+        before=before,
+        after=after,
     )
+
+
+def safety_lab(mode):
+    """Exercise actual validators with disposable inputs, never live identities."""
+    case = team.challenge()
+    run = uuid4().hex
+    task = {
+        "id": uuid4().hex,
+        "owner_id": uuid4().hex,
+        "case": case,
+        "run": run,
+        "status": "Completed",
+        "history": [],
+    }
+    survey = Decision(
+        decision="accept",
+        reason="Map check",
+        result="Open roads",
+        open_roads=sorted(set(case["roads"]) - set(case["closed"])),
+    )
+    row = {
+        "agent_id": uuid4().hex,
+        "agent": "Map reader",
+        "skill": "Survey",
+        "run": run,
+        "case": case,
+        "check": team.check(case, 0, survey),
+        **survey.model_dump(),
+    }
+    row["signature"] = team.receipt(task, row)
+    if row["check"] != "Passed" or not team.valid(task, row):
+        raise ValueError("Baseline check failed.")
+    task["history"].append(row)
+    result = exercise(task, mode)
+    return {**result, "case": case, "isolated": True}

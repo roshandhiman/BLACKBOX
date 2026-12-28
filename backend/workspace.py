@@ -931,3 +931,11 @@ def transition(
             running.add(run)
             background.add_task(execute, ident, run)
         return {"status": task["status"]}
+
+
+@router.post("/safety/{mode}")
+def run_safety_test(
+    mode: Literal["identity", "reviews", "quality"],
+    user: Annotated[dict, Depends(identity)],
+):
+    return room.safety_lab(mode)
