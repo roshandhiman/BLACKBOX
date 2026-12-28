@@ -112,7 +112,9 @@ export type ActivityEntry = { at: string; dispatch: string } & (
       seconds: number;
     }
 );
+export type Skill = { name: string; group: string; description: string };
 export interface Workspace {
+  skill_catalog: Skill[];
   network: ActivityEntry[];
   agents: Agent[];
   tasks: Task[];

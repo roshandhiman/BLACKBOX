@@ -18,6 +18,7 @@ from pydantic import (
 from . import bulletins, projects, room, team
 from .accounts import identity, join, seal
 from .providers import MODELS, ModelError, perform, providers
+from .skills import CATALOG
 from .supabase import load
 
 lock = RLock()
@@ -189,6 +190,7 @@ def workspace(user: Annotated[dict, Depends(identity)]):
         ]
         return {
             "me": uid,
+            "skill_catalog": CATALOG,
             "network": team.activity(db),
             "board": projects.board(db, uid),
             "my_work": [
