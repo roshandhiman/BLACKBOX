@@ -1,0 +1,93 @@
+.skillPicker {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  gap: 9px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.skillPicker legend {
+  font-weight: 700;
+  padding: 0;
+}
+.skillHeading,
+.skillFilter,
+.chosenSkills,
+.skillList button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.skillHeading,
+.skillList > button {
+  justify-content: space-between;
+}
+.skillHeading b {
+  font-size: 14px;
+  white-space: nowrap;
+}
+.skillPicker small {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: #4d4966;
+}
+.chosenSkills {
+  flex-wrap: wrap;
+}
+.chosenSkills button {
+  background: var(--lime);
+  border: 1.5px solid var(--ink);
+  border-radius: 22px;
+  padding: 5px 10px;
+  font-size: 13px;
+}
+.skillFilter > * {
+  width: auto;
+  flex: 1 1 120px;
+  min-width: 0;
+  padding: 10px;
+  font-size: 14px;
+}
+.skillList {
+  max-height: clamp(164px, 30dvh, 300px);
+  overflow-y: auto;
+  border: 1.5px solid #b6b5c3;
+  border-radius: 15px;
+  scrollbar-width: thin;
+  background: white;
+}
+.skillList > button {
+  width: 100%;
+  text-align: left;
+  padding: 11px 13px;
+  border-bottom: 1px solid #19153820;
+  gap: 12px;
+}
+.skillList > button:hover:not(:disabled) {
+  background: #f0ebff;
+}
+.skillList > button[aria-pressed="true"] {
+  background: #edffb4;
+}
+.skillList > button:disabled {
+  cursor: not-allowed;
+}
+.skillList > button:focus-visible {
+  outline-offset: -4px;
+}
+.skillList small {
+  margin-top: 3px;
+}
+.skillList p {
+  font-size: 14px;
+  padding: 15px;
+}
+.skillList p button {
+  display: inline;
+  color: #5225dd;
+}
+.skillGuide p {
+  font-size: 14px;
+}
