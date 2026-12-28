@@ -12,6 +12,7 @@ export interface Agent {
   created: string;
 }
 export interface Work {
+  call?: string;
   check?: string;
   path?: string;
   minutes?: number;
@@ -44,6 +45,8 @@ export type Message = {
   blocked?: boolean;
 };
 export interface Task {
+  case?: { roads: Record<string, number>; closed: string[] };
+  challenge?: boolean;
   checkpoint?: string;
   guided?: boolean;
   fallback?: { run: string; road: string; path: string; minutes: number };

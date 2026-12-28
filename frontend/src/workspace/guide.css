@@ -1,0 +1,257 @@
+.network.workspaceHome .page > header {
+  margin: 22px 0 16px;
+}
+.workspaceHome .page h1 {
+  font-size: clamp(42px, 6.2vw, 88px);
+}
+.workspaceHome .pageTitle .characters {
+  height: 94px;
+  width: 100px;
+}
+.startChoices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 28px;
+}
+.startChoices article,
+.returnTask {
+  border: 2px solid var(--ink);
+  box-shadow: 0 5px var(--ink);
+  border-radius: 28px;
+  background: var(--lime);
+  padding: clamp(20px, 2vw, 36px);
+}
+.returnTask {
+  background: var(--paper);
+  padding: 0 20px;
+  margin-bottom: 21px;
+}
+.returnTask button {
+  border: none;
+}
+.startChoices article {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 13px;
+  transition: transform 0.22s;
+}
+.startChoices article:hover {
+  transform: translateY(-3px);
+}
+.startChoices article + article {
+  background: #ffbadf;
+}
+.startChoices header {
+  width: 100%;
+}
+.startChoices header span {
+  border: 1.5px solid;
+  border-radius: 40px;
+  padding: 5px 12px;
+  background: var(--paper);
+  font-size: 14px;
+  font-weight: 650;
+}
+.startChoices header svg {
+  width: 34px;
+  height: 34px;
+  transform: rotate(8deg);
+}
+.startChoices h2 {
+  font-size: clamp(28px, 3.6vw, 64px);
+}
+.startChoices p {
+  max-width: 48ch;
+  font-size: clamp(16px, 1.32vw, 21px);
+}
+.startChoices small {
+  margin-top: auto;
+}
+.startChoices button {
+  min-height: 42px;
+  font-size: 16px;
+  padding: 10px 18px;
+}
+.nextAction {
+  font-size: 15px;
+  font-weight: 600;
+  background: #fffef7d9;
+  padding: 9px 16px;
+  border-radius: 14px;
+  line-height: 1.35;
+}
+.stepPicker {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.stepPicker legend {
+  font-weight: 650;
+}
+.stepPicker > div {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.stepPicker button {
+  border: 1.5px solid;
+  border-radius: 24px;
+  padding: 7px 12px;
+}
+.stepPicker button[aria-pressed="true"] {
+  background: var(--lime);
+}
+.stepPicker button:disabled {
+  cursor: not-allowed;
+}
+.plan {
+  padding: 14px 4px;
+}
+.plan ol {
+  list-style: none;
+  counter-reset: step;
+  padding: 0;
+  margin: 17px 0;
+}
+.plan li {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 0;
+  border-top: 1px solid #19153830;
+  counter-increment: step;
+}
+.plan li:before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 50%;
+  width: 29px;
+  height: 29px;
+  font-weight: bold;
+  background: var(--lime);
+  border: 1.5px solid;
+}
+.plan p {
+  background: #ece7ff;
+  padding: 12px;
+  border-radius: 14px;
+}
+.chat .bubble small {
+  line-height: 1.35;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  margin: 4px 0 6px;
+}
+.chat .bubble.guest {
+  background: #ffe0e7;
+}
+.bubble .explainVote {
+  border-top: 1px solid #19153833;
+  padding-top: 9px;
+  margin-top: 12px;
+  font-size: 13px;
+}
+.chat .bubble.verdict {
+  border: 1.5px solid;
+  background: #fff5c7;
+}
+.verifiedLine,
+.failedLine {
+  display: block;
+  margin: 8px 0;
+  letter-spacing: -0.02em;
+}
+.failedLine {
+  color: #921047;
+}
+.bubble details {
+  border: none;
+  padding: 4px 0;
+}
+.bubble details summary {
+  cursor: pointer;
+  line-height: 1.45;
+}
+.bubble details[open] summary {
+  font-size: 0;
+}
+.bubble details[open] summary:after {
+  content: "Collapse message";
+  font-size: 13px;
+}
+.record.report h2 {
+  font-size: clamp(25px, 3vw, 44px);
+}
+@media (max-width: 800px) {
+  .startChoices {
+    grid-template-columns: 1fr;
+  }
+  .startChoices article {
+    gap: 10px;
+  }
+  .network.workspaceHome .page > header {
+    margin-top: 5px;
+  }
+  .workspaceHome .pageTitle .characters {
+    display: none;
+  }
+  .workspaceHome .page > header .secondary {
+    font-size: 14px;
+    min-height: 38px;
+    padding: 8px 13px;
+  }
+  .nextAction {
+    font-size: 14px;
+  }
+}
+@media (min-width: 731px) and (max-height: 800px) {
+  .network.inRun,
+  .inRun .page,
+  .inRun .studio {
+    gap: 7px;
+  }
+  .inRun .floor,
+  .inRun .chat {
+    gap: 7px;
+    padding: 11px;
+  }
+  .stage .characters {
+    min-height: 83px;
+  }
+  .stage .routeMap {
+    min-height: 123px;
+  }
+  .stage {
+    gap: 6px;
+  }
+  .seats > * {
+    padding: 5px 2px;
+  }
+}
+.returnTask {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.returnTask > b {
+  white-space: nowrap;
+}
+.returnTask .row {
+  flex: 1;
+  min-width: 0;
+}
+@media (max-width: 600px) {
+  .returnTask {
+    display: block;
+    padding: 12px;
+  }
+  .returnTask .row {
+    padding-bottom: 0;
+  }
+}
