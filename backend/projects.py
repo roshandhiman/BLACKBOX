@@ -550,7 +550,7 @@ def execute(ident, run):
         "final",
         lead,
         "final",
-        "Deliver the requested finished work, with a brief summary first. Correct errors and use only grounded evidence. Reference provided sources by number. If information is missing, say so. Never invent citations.",
+        "Deliver the requested finished work, with a brief summary first. Correct errors and use only grounded evidence. Use Markdown headings and short paragraphs. For comparisons use a Markdown table with a separate line for each row and a blank line before and after the table. Reference provided sources by number. If information is missing, say so. Never invent citations.",
         {
             "corrections": review.result
             if not t.get("removed")
