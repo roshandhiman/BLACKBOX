@@ -38,3 +38,4 @@ coverage/
 *.swp
 supabase/.temp/
 supabase/.branches/
+.vercel/

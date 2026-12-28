@@ -1,6 +1,7 @@
 """Authenticated network, with owner-scoped tasks and agent memory."""
 
 from datetime import UTC, datetime
+from os import getenv
 from threading import RLock
 from typing import Annotated, Literal
 from uuid import uuid4
@@ -82,6 +83,9 @@ def save(db):
 
 def read():
     db = load()
+    # A different Vercel instance may still be executing the task.
+    if getenv("VERCEL"):
+        return db
     for task in db["tasks"]:
         if task["status"] == "Running" and task["run"] not in running:
             task.update(

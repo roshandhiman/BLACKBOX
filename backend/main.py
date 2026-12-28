@@ -1,3 +1,5 @@
+import os
+
 from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -8,9 +10,20 @@ from .supabase import DatabaseSettings, load
 from .workspace import router
 
 app = FastAPI(title="BLACKBOX")
+hosts = ["localhost", "127.0.0.1", "testserver", "[::1]"]
+if os.getenv("VERCEL"):
+    hosts.extend(
+        [
+            "*.vercel.app",
+            *filter(
+                None,
+                (os.getenv("VERCEL_URL"), os.getenv("VERCEL_PROJECT_PRODUCTION_URL")),
+            ),
+        ]
+    )
 app.add_middleware(
     TrustedHostMiddleware,
-    allowed_hosts=["localhost", "127.0.0.1", "testserver", "[::1]"],
+    allowed_hosts=hosts,
 )
 app.include_router(router)
 
