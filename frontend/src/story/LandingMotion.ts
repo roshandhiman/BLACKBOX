@@ -1,7 +1,7 @@
 import { fluid } from "./Fluid";
 import { drawSky } from "./Sky";
 import { buildStage } from "./Stage";
-import { animateCast, ease, poses, progressAt } from "./sequence";
+import { animateCast, bank, ease, poses, progressAt } from "./sequence";
 import { signals } from "./signals";
 
 export function mountMotion(root: HTMLElement) {
@@ -18,6 +18,8 @@ export function mountMotion(root: HTMLElement) {
   const phrases = Array.from(root.querySelectorAll<HTMLElement>(".phrase"));
   const quiet = matchMedia("(prefers-reduced-motion: reduce)");
 
+  let previous = 0,
+    speed = 0;
   let w = 0,
     h = 0,
     request = 0,
@@ -83,6 +85,8 @@ export function mountMotion(root: HTMLElement) {
     const scroll = Math.max(0, window.scrollY);
     const distance = scroll / h;
     const t = progressAt(distance);
+    speed = still ? 0 : bank(speed, distance - previous, dt);
+    previous = distance;
     const drift = still ? 0 : Math.min(distance, 0.49) * 0.64 * h;
     night.draw(dt, still ? 0 : 1 - ease((distance - 0.16) / 0.54));
     cast = poses(still ? Math.round(t) : t, w, h, still);
@@ -90,6 +94,11 @@ export function mountMotion(root: HTMLElement) {
       const pop =
         time - tapped < 0.76 ? Math.sin(((time - tapped) / 0.76) * Math.PI) : 0;
       animateCast(cast, t, time, x, y, attention, pop, selected);
+      cast.forEach((p, i) => {
+        p.roll += speed * (i % 2 ? -0.15 : 0.14);
+        p.tilt += speed * 0.12;
+        p.width *= 1 + Math.abs(speed) * 0.042;
+      });
       root.classList.toggle(
         "over-agent",
         active && !overLink && hit(mx, my) >= 0,
@@ -112,6 +121,10 @@ export function mountMotion(root: HTMLElement) {
         // Only the letter offsets and the tilt follow the scroll position.
         const enter = ease((1.24 - top) / 0.61);
         const exit = ease((0.3 - top) / 0.56);
+        el.style.setProperty(
+          "--draw",
+          String(still ? 1 : ease((1.08 - top) / 0.85)),
+        );
         el.style.opacity = "1";
         el.style.setProperty("--reveal", String(still ? 1 : enter));
         el.style.setProperty("--exit", String(still ? 0 : exit));
@@ -124,8 +137,23 @@ export function mountMotion(root: HTMLElement) {
     }
     scene.style.setProperty("--dx", x * 20 + "px");
     scene.style.setProperty("--dy", y * 15 + "px");
-    signals(links, cast, t, time);
-    stage.render(cast, { x, y, seconds: time, scroll: scroll - drift });
+    scene.style.setProperty("--bank", String(speed));
+    scene.style.setProperty("--flow", String(still ? 0 : t));
+    scene.style.setProperty(
+      "--approved",
+      String(still ? 1 : ease((t - 4.1) / 0.87)),
+    );
+    signals(links, cast, t, time, selected, time - tapped, still, w, h);
+    stage.render(cast, {
+      x,
+      y,
+      seconds: time,
+      scroll: scroll - drift,
+      progress: still ? Math.round(t) : t,
+      distance,
+      speed,
+      still,
+    });
   }
   function update() {
     dirty = true;
@@ -140,8 +168,13 @@ export function mountMotion(root: HTMLElement) {
       h = height;
       stage.resize(w, h);
       night.resize(w, h);
-      links.width = w;
-      links.height = h;
+      const ratio = Math.min(1.5, devicePixelRatio || 1);
+      links.width = Math.round(w * ratio);
+      links.height = Math.round(h * ratio);
+      links
+        .getContext("2d")!
+        .setTransform(links.width / w, 0, 0, links.height / h, 0, 0);
+      previous = window.scrollY / h;
       drawSky(scene, w, h);
     }
     positions = phrases.map((p) => p.offsetTop / h);

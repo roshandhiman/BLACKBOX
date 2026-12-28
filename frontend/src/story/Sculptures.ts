@@ -1,3 +1,4 @@
+import { ease, letterTurn } from "./sequence";
 import {
   ExtrudeGeometry,
   Group,
@@ -147,7 +148,11 @@ function lettering() {
     const side = sculpt(s, 0.18, 0.038, edge);
     side.position.set(advance, -0.78, -0.21);
     face.position.set(advance, -0.75, 0);
-    type.add(side, face);
+    const letter = new Group();
+    letter.position.x = advance + 0.5;
+    side.position.x = face.position.x = -0.5;
+    letter.add(side, face);
+    type.add(letter);
     side.geometry.computeBoundingBox();
     advance += side.geometry.boundingBox!.max.x + 0.095;
   }
@@ -203,6 +208,10 @@ export type View = {
   y: number;
   seconds: number;
   scroll: number;
+  progress: number;
+  distance: number;
+  speed: number;
+  still: boolean;
 };
 export function sculptures() {
   const { type, width } = lettering();
@@ -213,7 +222,11 @@ export function sculptures() {
   );
   const objects = [heart(), sparkle(), message(), ring, sparkle()];
   group.add(type, ...objects);
-  function render(w: number, h: number, { x, y, seconds: t, scroll }: View) {
+  function render(
+    w: number,
+    h: number,
+    { x, y, seconds: t, scroll, progress, distance, speed, still }: View,
+  ) {
     const compact = w / h <= 1.02 || (w < 770 && w / h <= 1.32);
     const unit = Math.min(w, 1.48 * h);
     const scale = Math.min(w * 0.894, h * 1.85) / width;
@@ -234,6 +247,28 @@ export function sculptures() {
       "ZXY",
     );
     type.visible = scroll < h * 0.77;
+    if (type.visible)
+      type.children.forEach((letter, i) => {
+        const { lift, pitch, twist } = letterTurn(still ? 0 : distance, i);
+        letter.position.y = lift;
+        letter.rotation.set(pitch, twist * 1.5, twist);
+      });
+    const returnTrip = ease((progress - 5.24) / 0.72);
+    const finale = compact
+      ? [
+          [0.12, 0.55],
+          [0.87, 0.52],
+          [0.91, 0.87],
+          [0.32, 0.94],
+          [0.1, 0.9],
+        ]
+      : [
+          [0.08, 0.115],
+          [0.31, 0.22],
+          [0.925, 0.555],
+          [0.688, 0.865],
+          [0.27, 0.8],
+        ];
     // Each object drifts at its own depth through the opening view.
     const layout = compact
       ? [
@@ -254,7 +289,25 @@ export function sculptures() {
       const [u, v, d, a] = layout[i],
         phase = t * (1.05 + i * 0.079) + i * 2.1;
       const depth = i % 2 === 0 ? 1.28 : 1.025;
-      o.visible = scroll < h * 1.23;
+      o.visible = scroll < h * 1.23 || returnTrip > 0;
+      if (!o.visible) return;
+      if (returnTrip > 0) {
+        const [fx, fy] = finale[i];
+        o.position.set(
+          fx * w - x * unit * 0.018,
+          h * (1 - fy) -
+            h * (1 - returnTrip) * 0.55 +
+            unit * (y * 0.014 + Math.sin(phase) * 0.012),
+          -180,
+        );
+        o.scale.setScalar(unit * d * 0.64 * returnTrip);
+        o.rotation.set(
+          0.28 + y * 0.15,
+          (1 - returnTrip) * 4 + 0.38 * Math.sin(phase),
+          a + 0.18 * Math.cos(phase),
+        );
+        return;
+      }
       o.position.set(
         w * u - x * unit * 0.025 * depth,
         h * (1 - v) +
@@ -265,7 +318,10 @@ export function sculptures() {
       o.rotation.set(
         (i === 3 ? 1.04 : 0.15) + 0.17 * y + 0.1 * Math.cos(phase),
         (i === 0 ? -0.44 : 0.37) + 0.4 * x + 0.19 * Math.sin(phase),
-        a + 0.13 * Math.sin(phase),
+        a +
+          0.13 * Math.sin(phase) +
+          speed * 0.34 +
+          (still ? 0 : (i % 2 ? 1 : -1) * distance * 1.7),
         "ZXY",
       );
       o.scale.setScalar(d * unit);
