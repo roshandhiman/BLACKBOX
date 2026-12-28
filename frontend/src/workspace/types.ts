@@ -31,6 +31,7 @@ export interface Work {
   created: string;
 }
 export type Message = {
+  reason?: string;
   id: string;
   run?: string;
   at: string;
@@ -45,6 +46,7 @@ export type Message = {
   blocked?: boolean;
 };
 export interface Task {
+  visibility?: "public" | "private";
   case?: { roads: Record<string, number>; closed: string[] };
   challenge?: boolean;
   checkpoint?: string;

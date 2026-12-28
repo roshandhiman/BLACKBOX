@@ -1,0 +1,383 @@
+.network .round.identity {
+  width: auto;
+  padding: 0 15px;
+  gap: 7px;
+  font-size: 14px;
+}
+.identity span {
+  white-space: nowrap;
+  max-width: 11vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.surface {
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 22px;
+  padding: clamp(16px, 1.6vw, 28px);
+  box-shadow: 0 4px var(--ink);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.surface header {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.surface header h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.surface header small,
+.surface > small,
+.turn small,
+.turn time {
+  font-size: 13px;
+  color: #514e6d;
+  letter-spacing: 0;
+}
+.myTeam,
+.publicBoard {
+  margin-bottom: 24px;
+}
+.myTeam header {
+  margin-bottom: 14px;
+}
+.myTeam header button {
+  font-size: 14px;
+  background: var(--lime);
+  border: 1.5px solid;
+  padding: 8px 13px;
+  border-radius: 22px;
+}
+.myTeam header h3 {
+  margin: 4px 0 0;
+}
+.personalRow {
+  display: grid;
+  grid-template-columns: 1fr 1.6fr 0.7fr 1fr;
+  gap: 12px;
+  align-items: baseline;
+  border-top: 1px solid #19153829;
+  padding: 13px 0 6px;
+  font-size: 15px;
+}
+.personalRow button {
+  justify-self: start;
+}
+.personalRow details,
+.publicBoard details {
+  padding: 0;
+  border: 0;
+}
+.personalRow p {
+  font-size: 14px;
+}
+.readyDot {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  background: #2dc68c;
+  border: 1px solid;
+  border-radius: 50%;
+}
+.readyDot.off {
+  background: #bab6ce;
+}
+dialog .myTeam {
+  padding: 0;
+  border: none;
+  box-shadow: none;
+}
+dialog .personalRow {
+  grid-template-columns: 1fr 1fr;
+}
+.publicBoard {
+  margin-top: 22px;
+}
+.publicBoard > p {
+  margin: 10px 0;
+}
+.publicBoard details {
+  border-top: 1px solid #19153829;
+  padding: 14px 0;
+}
+.publicBoard form {
+  display: flex;
+  flex-wrap: wrap;
+}
+.publicBoard select {
+  width: auto;
+  flex: 1;
+}
+.publicBoard .thread {
+  max-height: 350px;
+  margin-top: 12px;
+}
+.composer .segments {
+  width: fit-content;
+}
+.composer .upload {
+  background: #f1edff;
+  border: 1px dashed #7663bb;
+  border-radius: 15px;
+  padding: 13px;
+}
+.upload span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.upload input {
+  padding: 7px;
+  font-size: 13px;
+  max-width: 100%;
+}
+.composer small {
+  font-size: 13px;
+  font-weight: 500;
+}
+.composer label,
+.composer {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.projectMode {
+  padding: 12px 3vw 50px;
+}
+.projectMode .page > header {
+  margin: 12px 0;
+}
+.projectMode .page h1 {
+  font-size: clamp(34px, 4vw, 54px);
+}
+.projectMode .buttons button,
+.workActions button {
+  font-size: 14px;
+  padding: 8px 14px;
+  min-height: 38px;
+}
+.projectRoom {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.workActions {
+  display: flex;
+  justify-content: start;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.workActions strong {
+  padding: 8px 16px;
+  border-radius: 20px;
+  border: 1.5px solid;
+  background: var(--lime);
+  letter-spacing: -0.02em;
+}
+.workActions .timer {
+  margin-right: auto;
+}
+.teamGrid {
+  display: grid;
+  grid-template-columns: minmax(260px, 0.8fr) minmax(0, 1.7fr);
+  gap: 18px;
+  height: clamp(365px, 53dvh, 690px);
+}
+.brief {
+  background: #f0ebff;
+  overflow: auto;
+}
+.brief h2 {
+  font-size: clamp(24px, 2.2vw, 34px);
+  margin: 10px 0;
+}
+.brief p,
+.turn p,
+.finalReport p {
+  white-space: pre-wrap;
+  line-height: 1.52;
+  letter-spacing: -0.012em;
+}
+.brief h3 {
+  margin: 20px 0 8px;
+  font-size: 19px;
+}
+.brief button {
+  width: 100%;
+  padding: 10px 6px;
+  justify-content: space-between;
+  border-top: 1px solid #19153835;
+  font-size: 15px;
+}
+.brief button.inFocus {
+  background: var(--lime);
+  border-radius: 10px;
+}
+.discussion {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 12px;
+}
+.thread {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding-right: 6px;
+}
+.turn {
+  border-top: 1px solid #2a175521;
+  padding: 14px 8px;
+  animation: appearTurn 0.22s ease-out;
+}
+.turn header {
+  gap: 5px;
+}
+.turn time {
+  font-variant-numeric: tabular-nums;
+}
+.turn small {
+  color: #583bc2;
+  margin: 3px 0;
+}
+.turn p {
+  font-size: 15px;
+}
+.turn.invite,
+.turn.coach,
+.turn.verdict,
+.turn.report,
+.turn.challenge {
+  border-radius: 12px;
+  background: #eeebff;
+  border: 0;
+  padding: 12px;
+}
+.turn.invite {
+  background: #e5faee;
+}
+.turn.report,
+.turn.challenge {
+  background: #ffdfda;
+}
+.feedback {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.feedback input,
+.feedback select {
+  font-size: 14px;
+  padding: 9px;
+  flex: 1 1 190px;
+}
+.finalReport {
+  display: grid;
+  gap: 15px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.finalReport a {
+  justify-content: start;
+  color: #5630af;
+  width: fit-content;
+}
+.finalReport iframe {
+  width: 100%;
+  border: none;
+  height: 100px;
+}
+.finalReport details p {
+  font-size: 14px;
+}
+@keyframes appearTurn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (max-width: 1020px) {
+  .network .identity span {
+    display: none;
+  }
+  .network .round.identity {
+    width: 44px;
+    padding: 0;
+  }
+  .personalRow {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 760px) {
+  .teamGrid {
+    height: auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .discussion {
+    height: 60dvh;
+    min-height: 365px;
+  }
+  .brief {
+    max-height: 35dvh;
+  }
+  .projectMode {
+    padding-bottom: 120px;
+  }
+  .workActions {
+    gap: 7px;
+  }
+  .personalRow {
+    font-size: 14px;
+  }
+  .personalRow > span {
+    font-size: 13px;
+  }
+  .workActions .timer {
+    margin-right: 0;
+  }
+  .projectMode .buttons button {
+    font-size: 13px;
+    padding: 7px 12px;
+  }
+}
+.seatLimit {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.seatLimit legend {
+  font-weight: 650;
+  font-size: 15px;
+}
+.seatLimit div {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+}
+.seatLimit button {
+  flex: 1;
+  border: 1.5px solid;
+  border-radius: 12px;
+  padding: 9px;
+  background: white;
+}
+.seatLimit button[aria-pressed="true"] {
+  background: var(--lime);
+  box-shadow: 0 3px var(--ink);
+}
+.seatLimit small {
+  display: block;
+  margin-top: 12px;
+}
+.thread .rationale {
+  border: none;
+  padding: 4px 0;
+  font-size: 13px;
+  color: #52496e;
+}
+.finalReport .secondary {
+  justify-self: start;
+}
