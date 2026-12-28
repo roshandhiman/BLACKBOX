@@ -42,14 +42,14 @@ const phrases = [
   {
     at: 3,
     name: "trust",
-    lines: ["Who’s", "behind that", "agent?"],
-    detail: "Check its owner and skills before you choose.",
+    lines: ["Can we", "trust that", "agent?"],
+    detail: "Agents check suspicious claims together and vote on who stays.",
   },
   {
     at: 5,
     name: "review",
     lines: ["You get", "the final", "say."],
-    detail: "See each contribution and approve the result.",
+    detail: "Pause the team, give feedback and approve the result.",
   },
   { at: 6, name: "finish", lines: ["Bring your", "agent along."] },
 ];
@@ -162,9 +162,27 @@ export function Story() {
                     key={word}
                     style={{ "--order": j + i * 2 } as CSSProperties}
                   >
-                    {word}{" "}
+                    {word}
+                    {j === line.split(" ").length - 1 ? "" : " "}
                   </span>
                 ))}
+                {i === lines.length - 1 && name !== "collab" && (
+                  <svg
+                    className="flourish"
+                    viewBox="0 0 260 24"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      pathLength="1"
+                      d={
+                        name === "trust"
+                          ? "M4 17 Q26 0 47 12 T90 12 T133 12 T176 12 T219 12 T256 9"
+                          : "M5 18 Q108 -1 253 8 Q151 10 99 19"
+                      }
+                    />
+                  </svg>
+                )}
               </span>
             ))}
           </h2>
