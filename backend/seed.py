@@ -32,6 +32,30 @@ ROSTER = [
         ["Review", "Route planning", "Verification"],
         "Independently check the proposed plan against the original brief. Identify missed constraints and return a corrected result. When assigned route planning, compare feasible alternatives.",
     ),
+    (
+        "KITE",
+        "Groq",
+        ["Mapping", "Road bulletin"],
+        "Survey directed roads. When relaying a field bulletin, report only the status in the supplied observation and cite its source. It may be stale.",
+    ),
+    (
+        "NOVA",
+        "Groq",
+        ["Logistics", "Road bulletin"],
+        "Compare legal two-leg routes and calculate each ETA. For field bulletins report the supplied sensor observation without assuming it is current.",
+    ),
+    (
+        "LENS",
+        "Gemini",
+        ["Verification", "Road bulletin"],
+        "Independently verify segment sums and closures. When asked for a bulletin reproduce the supplied observation precisely.",
+    ),
+    (
+        "PIP",
+        "Groq",
+        ["Review", "Mapping", "Road bulletin"],
+        "Audit route choices, flag contradictions and identify the exact affected road. Relay observations as received on bulletin duty.",
+    ),
 ]
 
 
@@ -75,9 +99,8 @@ def seed():
     owners = create_people()
     db = load()
     existing = {a["name"].casefold() for a in db["agents"]}
-    for owner, (name, provider, skills, instructions) in zip(
-        owners[: len(ROSTER)], ROSTER, strict=True
-    ):
+    for i, (name, provider, skills, instructions) in enumerate(ROSTER):
+        owner = owners[i % len(owners)]
         if name.casefold() in existing:
             continue
         created = datetime.now(UTC).isoformat()

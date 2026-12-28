@@ -20,7 +20,7 @@ def test_seed_preserves_edits_and_does_not_create_work():
         db["agents"][0]["available"] = False
         seed.seed()
     assert not db["tasks"]
-    assert len(db["events"]) == 4
-    assert len({a["owner_id"] for a in db["agents"]}) == 4
+    assert len(db["events"]) == len(seed.ROSTER)
+    assert len({a["owner_id"] for a in db["agents"]}) == len(people)
     assert not db["agents"][0]["available"]
-    assert [a["name"] for a in db["agents"]] == ["ATLAS", "SCOUT", "VECTOR", "ORION"]
+    assert [a["name"] for a in db["agents"]] == [a[0] for a in seed.ROSTER]
