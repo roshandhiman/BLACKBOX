@@ -185,3 +185,20 @@ export function animateCast(
     }
   });
 }
+
+// A reversible wave across the eight physical letters of the wordmark.
+export function letterTurn(distance: number, index: number) {
+  const turn = ease((distance - 0.09 - index * 0.028) / 0.49);
+  return {
+    lift: turn * 0.78,
+    pitch: turn * 1.26,
+    twist: Math.sin(turn * Math.PI) * 0.078,
+  };
+}
+
+// Bound banking even on a large trackpad flick, then settle at rest.
+export function bank(previous: number, delta: number, dt: number) {
+  if (dt <= 0) return previous;
+  const target = Math.tanh(delta / (dt * 2.2));
+  return previous + (target - previous) * (1 - Math.exp(-dt * 9));
+}
