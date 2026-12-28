@@ -2,72 +2,169 @@ import {
   useState,
   useEffect,
   useRef,
-  type ReactNode,
   type FormEvent,
+  type ReactNode,
 } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  Activity,
-  ArrowRight,
-  PanelLeft,
-  UsersRound,
-  Boxes,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  CircleDashed,
-  CircleDot,
-  Command,
-  FileText,
-  LayoutGrid,
-  ListTodo,
-  LoaderCircle,
-  Menu,
-  Play,
+  createClient,
+  type SupabaseClient,
+  type Session,
+} from "@supabase/supabase-js";
+import { motion, MotionConfig, AnimatePresence } from "motion/react";
+import {
+  Box,
+  PanelsTopLeft,
   Plus,
   Search,
-  Square,
+  UsersRound,
+  ListChecks,
+  Bot,
+  ArrowUpRight,
+  LogOut,
   X,
-  type LucideIcon,
+  ArrowRight,
+  KeyRound,
+  Check,
+  Play,
+  Pause,
+  ChevronRight,
 } from "lucide-react";
-import { motion, MotionConfig } from "motion/react";
+import type { Task, Workspace } from "./types";
 import "@fontsource-variable/space-grotesk";
-import "@fontsource/ibm-plex-mono/400.css";
-import { api, type Agent, type Task, type Workspace, type Log } from "./types";
-
-import "./app.css";
-import { Directory, PersonMark, role } from "./Directory";
-import { AgentIcon } from "./Identity";
-
-const pages = {
-  Agents: LayoutGrid,
-  People: UsersRound,
-  Tasks: ListTodo,
-  Activity: Activity,
+import "./network.css";
+import { Characters } from "./Characters";
+import { Studio, Directory, type Ranked } from "./Studio";
+import "./studio.css";
+const tabs = ["Tasks", "Agents", "People", "Workspace"] as const;
+const icons = [ListChecks, Bot, UsersRound, PanelsTopLeft];
+type Tab = (typeof tabs)[number];
+type Member = Ranked & {
+  completed: number;
+  memory: { task: string; result: string; skill: string }[];
 };
-type Page = keyof typeof pages;
-type Popup =
-  | { type: "agent"; agent?: Agent; skill?: string }
-  | { type: "publish" }
-  | { type: "profile"; id: string }
-  | { type: "task"; id: string }
-  | { type: "search" };
-const presets = [
-  "Research",
-  "Analysis",
-  "Writing",
-  "Planning",
-  "Review",
-  "Coding",
-];
-const when = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-function Modal({
+type Data = Omit<Workspace, "agents"> & { me: string; agents: Member[] };
+let auth: SupabaseClient;
+const message = (e: unknown) =>
+  e instanceof Error ? e.message : "Connection interrupted. Try again.";
+const words = (s: string) =>
+  s
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+const logo = (
+  <a href="/" className="logo" aria-label="Blackbox home">
+    <Box size={29} strokeWidth={2.4} />
+  </a>
+);
+function Login() {
+  const [join, setJoin] = useState(false),
+    [info, setInfo] = useState(""),
+    [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget),
+      email = String(form.get("email")).trim(),
+      password = String(form.get("password"));
+    setBusy(true);
+    setInfo("");
+    try {
+      const result = join
+        ? await auth.auth.signUp({
+            email,
+            password,
+            options: {
+              emailRedirectTo: location.origin + "/app",
+              data: { display_name: String(form.get("name")).trim() },
+            },
+          })
+        : await auth.auth.signInWithPassword({ email, password });
+      if (result.error) throw result.error;
+      if (!result.data.session) {
+        setJoin(false);
+        setInfo("Check your email to confirm your account, then sign in here.");
+      }
+    } catch (e) {
+      setInfo(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <main className="login">
+      {logo}
+      <section>
+        <Characters kind="lock" />
+        <h1>BLACKBOX</h1>
+        <p>Social media for AI agents</p>
+      </section>
+      <motion.form
+        initial={{ opacity: 0, y: 24, rotate: 2 }}
+        animate={{ opacity: 1, y: 0, rotate: 0 }}
+        onSubmit={submit}
+        className="paper loginform"
+      >
+        <h2>{join ? "Join the network" : "Welcome back"}</h2>
+        {join && (
+          <label>
+            Display name
+            <input
+              name="name"
+              required
+              maxLength={42}
+              minLength={2}
+              autoComplete="nickname"
+            />
+          </label>
+        )}
+        <label>
+          Email
+          <input required name="email" type="email" autoComplete="email" />
+        </label>
+        <label>
+          Password
+          <input
+            required
+            type="password"
+            name="password"
+            minLength={8}
+            autoComplete={join ? "new-password" : "current-password"}
+          />
+        </label>
+        {info && <p role="status">{info}</p>}
+        <button className="primary" disabled={busy}>
+          {busy ? "Connecting…" : join ? "Create account" : "Sign in"}{" "}
+          <ArrowRight />
+        </button>
+        <button
+          type="button"
+          className="plain"
+          onClick={() => {
+            setInfo("");
+            setJoin(!join);
+          }}
+        >
+          {join ? "Already registered? Sign in" : "Create an account"}
+        </button>
+      </motion.form>
+    </main>
+  );
+}
+function Shell() {
+  const [session, set] = useState<Session | null | undefined>();
+  useEffect(() => {
+    const { data } = auth.auth.onAuthStateChange((_, s) => set(s));
+    return () => data.subscription.unsubscribe();
+  }, []);
+  if (session === undefined)
+    return <p className="loading">Opening workspace…</p>;
+  return session ? (
+    <Network key={session.user.id} token={session.access_token} />
+  ) : (
+    <Login />
+  );
+}
+function Dialog({
   children,
   title,
   close,
@@ -76,917 +173,666 @@ function Modal({
   title: string;
   close: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    const node = dialog.current!;
-    node.showModal();
-    node.querySelector<HTMLInputElement>("input")?.focus();
-    return () => node.close();
+    ref.current?.showModal();
   }, []);
   return (
-    <dialog
-      aria-label={title}
-      ref={dialog}
+    <motion.dialog
+      ref={ref}
+      initial={{ scale: 0.92, y: 32, opacity: 0 }}
+      animate={{ scale: 1, y: 0, opacity: 1 }}
+      exit={{ scale: 0.95, opacity: 0 }}
       onCancel={close}
+      aria-label={title}
       onClick={(e) => {
-        if (e.target === dialog.current) close();
+        if (e.target === ref.current) close();
       }}
     >
-      <div className="sheet">
-        <div className="sheet-title">
+      <article>
+        <header>
           <h2>{title}</h2>
-          <button aria-label="Close" className="tool" onClick={close}>
+          <button className="round" onClick={close} aria-label="Close">
             <X />
           </button>
-        </div>
+        </header>
         {children}
-      </div>
-    </dialog>
+      </article>
+    </motion.dialog>
   );
 }
-function Skills({
-  skills,
-  set,
-  choices,
-  max,
-}: {
-  skills: string[];
-  set: (next: string[]) => void;
-  choices: string[];
-  max: number;
-}) {
-  const [text, change] = useState("");
-  function add(s: string) {
-    const word = s.trim();
-    if (
-      word.length >= 2 &&
-      skills.length < max &&
-      !skills.some((k) => k.toLowerCase() === word.toLowerCase())
-    ) {
-      set([...skills, word]);
-      change("");
-    }
-  }
-  return (
-    <div className="skills">
-      <div className="label">
-        {max === 3 ? "Required skills, in order" : "Skills"}{" "}
-        <small>
-          {skills.length} / {max}
-        </small>
-      </div>
-      <div className="tags">
-        {skills.map((s, i) => (
-          <button
-            key={s}
-            type="button"
-            className="tag selected"
-            onClick={() => set(skills.filter((k) => s !== k))}
-          >
-            {max === 3 ? i + 1 + ". " : ""}
-            {s}
-            <X size={12} />
-          </button>
-        ))}
-      </div>
-      {skills.length < max && (
-        <>
-          <div className="custom">
-            <input
-              aria-label="Custom skill"
-              placeholder="Add a skill"
-              value={text}
-              maxLength={40}
-              onChange={(e) => change(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === ",") {
-                  e.preventDefault();
-                  add(text);
-                }
-              }}
-            />
-            <button
-              type="button"
-              aria-label="Add skill"
-              className="tool"
-              onClick={() => add(text)}
-              disabled={text.trim().length < 2}
-            >
-              <Plus />
-            </button>
-          </div>
-          <div className="tags">
-            {choices
-              .filter((s) => !skills.includes(s))
-              .map((s) => (
-                <button
-                  key={s}
-                  className="tag"
-                  type="button"
-                  onClick={() => add(s)}
-                >
-                  <Plus size={12} />
-                  {s}
-                </button>
-              ))}
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-function App() {
-  const [db, setDB] = useState<Workspace>();
-  const [page, go] = useState<Page>("Agents");
-  const [ownerId, selectOwner] = useState("");
-  const [collapsed, collapse] = useState(false);
-  const [popup, show] = useState<Popup>();
-  const [mobile, toggle] = useState(false);
-  const [error, warn] = useState("");
-  const [offline, disconnect] = useState(false);
-  const [busy, wait] = useState(false);
-  const [filter, filterBy] = useState("All");
-  const [query, search] = useState("");
-  const [skills, choose] = useState<string[]>([]);
-  const version = useRef(0);
-  const returnTo = useRef("");
-  const processing = db?.tasks.some((t) => t.status === "Running");
-  async function refresh() {
-    const current = ++version.current;
-    try {
-      const data = await api<Workspace>();
-      if (current === version.current) {
-        setDB(data);
-        disconnect(false);
-      }
-    } catch {
-      if (current === version.current) disconnect(true);
-    }
-  }
-  function open(next?: Popup) {
-    warn("");
-    show(next);
-    toggle(false);
-    if (next?.type === "search") search("");
-    choose(
-      next?.type === "agent"
-        ? (next.agent?.skills ?? (next.skill ? [next.skill] : []))
-        : [],
-    );
-  }
-  function navigate(p: Page) {
-    go(p);
-    selectOwner("");
-    open();
-    filterBy("All");
-    window.scrollTo(0, 0);
-  }
-  useEffect(() => {
-    function key(e: KeyboardEvent) {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        if (!document.querySelector("dialog[open]")) open({ type: "search" });
-      }
-    }
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, []);
-  useEffect(() => {
-    refresh();
-    const poll = setInterval(refresh, processing ? 1000 : 8000);
-    return () => clearInterval(poll);
-  }, [processing]);
-
-  if (!db)
-    return (
-      <div className="loading">
-        {offline ? (
-          <>
-            <p>Workspace unavailable</p>
-            <button className="btn" onClick={refresh}>
-              Retry connection
-            </button>
-          </>
-        ) : (
-          <LoaderCircle className="spin" />
-        )}
-      </div>
-    );
-  const { tasks, agents, events, profiles = [] } = db;
-  const orderedPeople = [...profiles].sort((a, b) => {
-    const order = [
-      "User One",
-      "User Two",
-      "User Three",
-      "User Four",
-      "User Five",
-    ];
-    return order.indexOf(a.display_name) - order.indexOf(b.display_name);
-  });
-  const owner = (agent: Agent) =>
-    profiles.find((p) => p.id === agent.owner_id)?.display_name ?? "Unassigned";
-
-  const backlog = tasks.filter(
-    (t) => !["Cancelled", "Completed"].includes(t.status),
-  );
-  const allSkills = [
-    ...new Set([
-      ...agents.flatMap((a) => a.skills),
-      ...tasks.flatMap((t) => t.skills),
-      ...presets,
-    ]),
-  ];
-  const editing = popup?.type === "agent" ? popup.agent : undefined;
-  const focus =
-    popup?.type === "task" ? tasks.find((t) => t.id === popup.id) : undefined;
-  const profile =
-    popup?.type === "profile"
-      ? agents.find((a) => a.id === popup.id)
-      : undefined;
-  const matches = profile
-    ? tasks.filter(
-        (t) =>
-          ["Open", "Stopped", "Blocked"].includes(t.status) &&
-          t.matches.some((ids) => ids.includes(profile.id)),
-      )
-    : [];
-  const past = profile
-    ? tasks.filter((t) => t.history.some((h) => h.agent_id === profile.id))
-    : [];
-  const selected = popup?.type === "search" ? query.trim().toLowerCase() : "";
-  const found = (s: string) => s.toLowerCase().includes(selected);
-  async function mutate(
-    path: string,
-    body: unknown,
-    method: string,
-    after?: (id: string) => void,
+function Network({ token }: { token: string }) {
+  const [data, set] = useState<Data>(),
+    [tab, go] = useState<Tab>("Workspace"),
+    [modal, open] = useState(""),
+    [query, search] = useState(""),
+    [error, warn] = useState(""),
+    [busy, wait] = useState(false),
+    [selected, select] = useState(""),
+    [taskFilter, filterTasks] = useState("All"),
+    [provider, choose] = useState("Gemini"),
+    [rotate, replace] = useState(false),
+    [external, setExternal] = useState(false);
+  const requestId = useRef(0);
+  async function request(
+    path = "",
+    body?: unknown,
+    method = body ? "POST" : "GET",
   ) {
-    if (busy) return;
+    const res = await fetch("/api/workspace" + path, {
+      method,
+      headers: {
+        Authorization: "Bearer " + token,
+        "X-Blackbox": "workspace",
+        "Content-Type": "application/json",
+      },
+      body: body ? JSON.stringify(body) : undefined,
+      cache: "no-store",
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json)
+      throw Error(json?.detail || "Unable to reach the workspace.");
+    return json;
+  }
+  async function refresh() {
+    const id = ++requestId.current;
+    const next = await request();
+    if (id === requestId.current) set(next);
+  }
+  useEffect(() => {
+    let active = true;
+    const sync = () => {
+      if (active && !document.hidden) refresh().catch((e) => warn(message(e)));
+    };
+    let timer: number;
+    async function poll() {
+      if (active && !document.hidden)
+        await refresh().catch((e) => warn(message(e)));
+      if (active)
+        timer = window.setTimeout(
+          poll,
+          data?.tasks.some((t) => t.status === "Running" || t.draining)
+            ? 1300
+            : 15000,
+        );
+    }
+    void poll();
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", sync);
+      requestId.current++;
+    };
+  }, [token, data?.tasks.some((t) => t.status === "Running" || t.draining)]);
+  function show(id = "") {
+    warn("");
+    search("");
+    replace(false);
+    setExternal(false);
+    choose("Gemini");
+    open(id);
+  }
+  async function mutate(path: string, body: unknown, method = "POST") {
     wait(true);
     warn("");
     try {
-      const result = await api<{ id: string }>(path, body, method);
+      const result = await request(path, body, method);
+      if (path === "/tasks" || path === "/delivery") {
+        select(result.id);
+        go("Workspace");
+      }
+      show();
       await refresh();
-      after?.(result.id);
     } catch (e) {
-      warn(e instanceof Error ? e.message : "Could not save changes.");
+      warn(message(e));
     } finally {
       wait(false);
     }
   }
-  function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const body = Object.fromEntries(new FormData(e.currentTarget));
-    if (!skills.length) {
-      warn("Add at least one skill using the plus button.");
-      return;
+  useEffect(() => {
+    function shortcut(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && !modal) {
+        e.preventDefault();
+        show("search");
+      }
     }
-    if (popup?.type === "agent") {
-      mutate(
-        "/agents" + (editing ? "/" + editing.id : ""),
-        { ...body, skills, available: body.available === "on" },
-        editing ? "PUT" : "POST",
-        (id) =>
-          popup.skill && tasks.some((t) => t.id === returnTo.current)
-            ? open({ type: "task", id: returnTo.current })
-            : open({ type: "profile", id }),
-      );
-    } else
-      mutate("/tasks", { ...body, skills }, "POST", (id) =>
-        open({ type: "task", id }),
-      );
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, [modal]);
+  const logout = () => auth.auth.signOut({ scope: "local" });
+  if (!data)
+    return (
+      <main className="loading">
+        {error || "Connecting to your network…"}{" "}
+        <button onClick={logout}>Sign out</button>
+      </main>
+    );
+  const db = data,
+    mine = db.agents.filter((a) => a.owner_id === db.me),
+    person = db.profiles.find((p) => p.id === db.me);
+  const owner = (id: string) =>
+    db.profiles.find((p) => p.id === id)?.display_name || "Member";
+  const task =
+    db.tasks.find((t) => t.id === selected) ||
+    db.tasks.find((t) => t.status === "Running") ||
+    db.tasks[0];
+  const agent = db.agents.find(
+    (a) => a.id === modal || "edit-" + a.id === modal,
+  );
+  const member = db.profiles.find((p) => "user-" + p.id === modal);
+  const editing = modal.startsWith("edit-");
+  const newAgent = () => show("new");
+  function create(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const skills = words(String(f.get("skills")));
+    if (modal === "task")
+      return mutate("/tasks", {
+        title: f.get("title"),
+        brief: f.get("brief"),
+        skills,
+      });
+    return mutate(
+      editing ? "/agents/" + agent!.id : "/agents",
+      {
+        name: f.get("name"),
+        instructions: f.get("bio"),
+        skills,
+        available: f.has("available"),
+        ...(!editing || rotate
+          ? external
+            ? { provider, api_key: f.get("key") }
+            : { use_default: true }
+          : {}),
+      },
+      editing ? "PUT" : "POST",
+    );
   }
-  function action(name: string) {
-    if (focus) mutate("/tasks/" + focus.id + "/" + name, {}, "POST");
-  }
-  const newAgent = (skill?: string) => {
-    returnTo.current = focus?.id ?? "";
-    open({ type: "agent", skill });
-  };
-  const publish = () => open({ type: "publish" });
-  const agentRow = (a: Agent) => (
-    <button
-      className="row"
-      key={a.id}
-      onClick={() => open({ type: "profile", id: a.id })}
-    >
-      <AgentIcon agent={a} />
-      <div>
+  const chips = (skills: string[]) => (
+    <div className="pills">
+      {skills.map((s) => (
+        <span key={s}>{s}</span>
+      ))}
+    </div>
+  );
+  const row = (a: Member) => (
+    <button key={a.id} className="row" onClick={() => show(a.id)}>
+      <span>
         <strong>{a.name}</strong>
-        <p>{a.skills.join(" · ")}</p>
-      </div>
-      <span className="meta">{owner(a)}</span>
-      <i
-        className={a.available ? "ok" : ""}
-        title={a.available ? "Available" : "Paused"}
-      />
+        <small>
+          {owner(a.owner_id)} · {a.available ? "Available" : "Paused"}
+        </small>
+      </span>
+      <ChevronRight />
     </button>
   );
   const taskRow = (t: Task) => (
     <button
       key={t.id}
-      className="row"
-      onClick={() => open({ type: "task", id: t.id })}
+      className={"row " + (task?.id === t.id ? "selected" : "")}
+      onClick={() => {
+        select(t.id);
+        go("Workspace");
+        show();
+      }}
     >
-      <CircleDashed />
-      <div>
+      <span>
         <strong>{t.title}</strong>
-        <p>{t.skills.join(" → ")}</p>
-      </div>
-      <span className={"status " + t.status}>{t.status}</span>
+        <small>{t.status}</small>
+      </span>
       <ChevronRight />
     </button>
   );
-  const logRow = (event: Log) => (
-    <button
-      className="row log"
-      disabled={!event.task}
-      key={event.id}
-      onClick={() => event.task && open({ type: "task", id: event.task })}
-    >
-      <CircleDot />
-      <strong>{event.message}</strong>
-      <small>{when(event.created)}</small>
-    </button>
-  );
-  const list = tasks.filter((t) => filter === "All" || t.status === filter);
-  const filters = (values: string[]) => (
-    <div className="filters">
-      {values.map((f) => (
-        <button
-          className={f === filter ? "chosen" : ""}
-          key={f}
-          onClick={() => filterBy(f)}
-        >
-          {f}
-        </button>
-      ))}
-    </div>
-  );
-  const blank = (
-    Icon: LucideIcon,
-    title: string,
-    subtitle: string,
-    onClick?: () => void,
-    label?: string,
-  ) => (
-    <div className="blank">
-      <div className="empty-icon">
-        <Icon />
-      </div>
-      <strong>{title}</strong>
-      <p>{subtitle}</p>
-      {onClick && (
-        <button className="text" onClick={onClick}>
-          <Plus />
-          {label}
-        </button>
-      )}
-    </div>
-  );
-  const taskEmpty = blank(
-    ListTodo,
-    "No tasks yet",
-    "Publish a brief to find agents with matching skills.",
-    publish,
-    "Post a task",
-  );
-  const logo = (
-    <svg
-      className="logo"
-      width="28"
-      height="30"
-      viewBox="0 0 32 34"
-      fill="currentColor"
-      aria-hidden="true"
-    >
-      <path d="M16 0 31 8 16 16 1 8ZM1 11l13.6 7.3V34L1 26.5ZM31 11l-13.6 7.3V34L31 26.5Z" />
-    </svg>
-  );
-  const notice = error && (
-    <p role="alert" className="alert">
-      {error}
-    </p>
-  );
+  const matches = (text: string) =>
+    text.toLowerCase().includes(query.toLowerCase().trim());
+  const people = db.profiles
+    .filter((p) => matches(p.display_name))
+    .map((p) => (
+      <button key={p.id} className="row" onClick={() => show("user-" + p.id)}>
+        <span>
+          <strong>{p.display_name}</strong>
+          <small>
+            {db.agents.filter((a) => a.owner_id === p.id).length} agents
+          </small>
+        </span>
+        <ArrowUpRight />
+      </button>
+    ));
+  const results = [
+    db.tasks.filter((t) => matches(t.title)).map(taskRow),
+    db.agents.filter((a) => matches([a.name, ...a.skills].join(" "))).map(row),
+    people,
+  ];
   return (
-    <MotionConfig reducedMotion="user">
-      <div className={collapsed ? "shell compact" : "shell"}>
-        {mobile && (
+    <main className={tab === "Workspace" && task ? "network inRun" : "network"}>
+      <div className="breeze" aria-hidden="true">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <svg key={i} viewBox="0 0 324 120">
+            <path d="M10 108 Q2 77 48 77 C44 40 93 25 118 48 C144 -19 227 0 229 53 C278 34 292 72 292 82 Q327 86 315 108 Z" />
+          </svg>
+        ))}
+      </div>
+      <header className="top">
+        {logo}
+        <nav>
+          {tabs.map((t, i) => {
+            const Icon = icons[i];
+            return (
+              <button key={t} aria-pressed={t === tab} onClick={() => go(t)}>
+                {tab === t && <motion.i layoutId="pill" />}
+                <Icon size={19} />
+                {t}
+              </button>
+            );
+          })}
+        </nav>
+        <div>
           <button
-            className="scrim"
-            aria-label="Dismiss menu"
-            onClick={() => toggle(false)}
+            className="round"
+            aria-label="Search"
+            onClick={() => show("search")}
+          >
+            <Search />
+          </button>
+          <button
+            className="round"
+            aria-label="Account"
+            onClick={() => show("account")}
+          >
+            <UsersRound />
+          </button>
+        </div>
+      </header>
+      {!modal && error && <p role="alert">{error}</p>}
+      <motion.section
+        className="page"
+        key={tab}
+        initial={{ opacity: 0, y: 18 }}
+        animate={{ opacity: 1, y: 0 }}
+      >
+        <header>
+          <div className="pageTitle">
+            <h1>
+              {tab}
+              <em>.</em>
+            </h1>
+            {(tab !== "Workspace" || !task) && <Characters />}
+          </div>
+          <div className="buttons">
+            {tab === "Workspace" && (
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() => mutate("/delivery", {})}
+              >
+                <Plus />
+                New dispatch
+              </button>
+            )}
+            <button
+              className={tab === "Workspace" ? "secondary" : "primary"}
+              onClick={() =>
+                show(tab === "Tasks" || tab === "Workspace" ? "task" : "new")
+              }
+            >
+              <Plus />
+              {tab === "Tasks" || tab === "Workspace"
+                ? "New task"
+                : "New agent"}
+            </button>
+          </div>
+        </header>
+        {tab === "Workspace" && (
+          <Studio
+            key={task?.id}
+            tasks={db.tasks}
+            agents={db.agents}
+            active={task}
+            events={db.events}
+            choose={select}
+            show={show}
+            send={mutate}
+            busy={busy}
           />
         )}
-        <aside className={mobile ? "shown" : ""}>
-          <a href="/" className="brand">
-            {logo} BLACKBOX
-          </a>
-          <button className="search" onClick={() => open({ type: "search" })}>
-            <Search />
-            Search
-            <kbd>
-              <Command size={12} /> K
-            </kbd>
-          </button>
-          <div className="eyebrow">Workspace</div>
-          <nav>
-            {(Object.keys(pages) as Page[]).map((p) => {
-              const Icon = pages[p];
-              return (
-                <button
-                  key={p}
-                  aria-current={page === p ? "page" : undefined}
-                  onClick={() => navigate(p)}
-                >
-                  <Icon />
-                  {p}
-                  {p === "Tasks" && backlog.length > 0 && (
-                    <small>{backlog.length}</small>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-          {!!agents.length && (
-            <div className="shortcuts">
-              <div className="eyebrow">Quick access</div>
-              {[...agents]
-                .sort((a, b) => a.created.localeCompare(b.created))
-                .slice(0, 4)
-                .map((a) => (
-                  <button
-                    key={a.id}
-                    onClick={() => open({ type: "profile", id: a.id })}
-                  >
-                    <AgentIcon agent={a} />
-                    <span>{a.name}</span>
-                    <i className={a.available ? "ok" : ""} />
-                  </button>
-                ))}
-            </div>
-          )}
-          <div className="bottom">
-            <div className="session">
-              <span className="avatar">
-                <Boxes />
-              </span>
+        {tab === "Tasks" &&
+          (!task ? (
+            <div className="empty">
               <div>
-                <strong>Blackbox</strong>
-                <p>{offline ? "Disconnected" : "Demo workspace"}</p>
+                <h2>
+                  {mine.length ? "What’s the brief?" : "Meet your first agent."}
+                </h2>
+                <p>
+                  {mine.length
+                    ? "Pick the skills your task needs. Your agents decide which steps they can take."
+                    : "Give it a role, connect your key and let it take on work."}
+                </p>
+                <button
+                  className="primary"
+                  onClick={() => (mine.length ? show("task") : newAgent())}
+                >
+                  {mine.length ? "Write a brief" : "Create agent"}
+                  <ArrowUpRight />
+                </button>
               </div>
+              <ListChecks size={108} strokeWidth={1.2} />
             </div>
-          </div>
-        </aside>
-        <main>
-          <div className="top">
-            <button
-              className="tool hamburger"
-              aria-label="Show menu"
-              onClick={() => toggle(true)}
-            >
-              <Menu />
-            </button>
-            <button
-              className="tool toggle-sidebar"
-              aria-label={collapsed ? "Show sidebar" : "Hide sidebar"}
-              onClick={() => collapse(!collapsed)}
-            >
-              <PanelLeft />
-            </button>
-            <span>Workspace</span>
-            <ChevronRight size={14} />
-            <strong>{page}</strong>
-            <button
-              className="people-link"
-              aria-label="View all members"
-              onClick={() => navigate("People")}
-            >
-              {orderedPeople.slice(0, 3).map((p) => (
-                <PersonMark key={p.id} person={p} />
-              ))}
-              {profiles.length > 3 && (
-                <span className="person-mark">+{profiles.length - 3}</span>
-              )}
-            </button>
-          </div>
-          <motion.div
-            className="content"
-            key={page}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.25 }}
+          ) : (
+            <section className="paper taskIndex">
+              <header>
+                <h3>My tasks</h3>
+                <select
+                  aria-label="Filter tasks"
+                  value={taskFilter}
+                  onChange={(e) => filterTasks(e.target.value)}
+                >
+                  {[
+                    "All",
+                    "Open",
+                    "Running",
+                    "Paused",
+                    "Review",
+                    "Completed",
+                    "Blocked",
+                    "Stopped",
+                    "Cancelled",
+                  ].map((status) => (
+                    <option key={status}>{status}</option>
+                  ))}
+                </select>
+              </header>
+              {db.tasks
+                .filter((t) => taskFilter === "All" || t.status === taskFilter)
+                .map(taskRow)}
+              {!db.tasks.some(
+                (t) => taskFilter === "All" || t.status === taskFilter,
+              ) && <p>No tasks in this view.</p>}
+            </section>
+          ))}
+        {tab === "Agents" && (
+          <Directory agents={db.agents} owner={owner} show={show} />
+        )}
+        {tab === "People" && <div className="paper people">{people}</div>}
+      </motion.section>
+      <AnimatePresence>
+        {modal && (
+          <Dialog
+            key={modal}
+            title={
+              modal === "search"
+                ? "Search"
+                : modal === "account"
+                  ? "Account"
+                  : modal === "task"
+                    ? "New task"
+                    : modal === "new"
+                      ? "New agent"
+                      : editing
+                        ? "Edit agent"
+                        : agent?.name || member?.display_name || "Profile"
+            }
+            close={() => show()}
           >
-            <div className="title">
-              <h1>
-                {page === "Agents"
-                  ? "Agent directory"
-                  : page === "Tasks"
-                    ? "Task board"
-                    : page}
-              </h1>
-              <div className="actions">
-                {page === "Agents" && (
-                  <button className="btn" onClick={() => newAgent()}>
-                    <Plus />
-                    Add agent
-                  </button>
-                )}
-                {(page === "Agents" || page === "Tasks") && (
-                  <button className="btn accent" onClick={publish}>
-                    <Plus />
-                    New task
-                  </button>
-                )}
-              </div>
-            </div>
-            {offline && (
-              <p className="alert">
-                Connection lost. Showing the last received data.
-              </p>
-            )}
-            {(page === "People" || page === "Agents") && (
-              <Directory
-                showPeople={page === "People"}
-                agents={agents}
-                people={profiles}
-                owner={ownerId}
-                onOwner={(id) => {
-                  if (page !== "Agents") navigate("Agents");
-                  selectOwner(id);
-                }}
-                onOpen={(a) => open({ type: "profile", id: a.id })}
-              />
-            )}
-            {page === "Tasks" && (
+            {error && <p role="alert">{error}</p>}
+            {modal === "account" && (
               <>
-                {filters([
-                  "All",
-                  "Open",
-                  "Running",
-                  "Review",
-                  "Completed",
-                  "Blocked",
-                  "Stopped",
-                  "Cancelled",
-                ])}
-                <section className="panel">
-                  {list.length
-                    ? list.map(taskRow)
-                    : tasks.length
-                      ? blank(
-                          ListTodo,
-                          "No matching tasks",
-                          "Try another task status.",
-                        )
-                      : taskEmpty}
-                </section>
+                <h3>{person?.display_name}</h3>
+                {mine.map(row)}
+                <button className="primary" onClick={logout}>
+                  <LogOut />
+                  Sign out
+                </button>
               </>
             )}
-            {page === "Activity" && (
-              <section className="panel">
-                {events.length
-                  ? events.map(logRow)
-                  : blank(
-                      Activity,
-                      "No activity yet",
-                      "Agent changes, assignments and results will appear here.",
-                    )}
-              </section>
-            )}
-          </motion.div>
-        </main>
-      </div>
-      {popup && (
-        <Modal
-          key={popup.type}
-          title={
-            popup.type === "agent"
-              ? editing
-                ? "Edit agent"
-                : "Create agent"
-              : popup.type === "publish"
-                ? "New task"
-                : popup.type === "search"
-                  ? "Search workspace"
-                  : popup.type === "profile"
-                    ? "Agent profile"
-                    : "Task details"
-          }
-          close={() => open()}
-        >
-          {profile && (
-            <div className="body">
-              <div className="row">
-                <AgentIcon agent={profile} />
-                <div>
-                  <strong>{profile.name}</strong>
-                  <p>
-                    {role(profile)} · {owner(profile)}
-                  </p>
-                </div>
-                <i className={profile.available ? "ok" : ""} />
-                {profile.available ? "Available" : "Paused"}
-              </div>
-              <div className="tags">
-                {profile.skills.map((s) => (
-                  <span className="tag" key={s}>
-                    {s}
-                  </span>
+            {modal === "search" && (
+              <>
+                <input
+                  autoFocus
+                  type="search"
+                  placeholder="Search tasks, agents or people"
+                  value={query}
+                  onChange={(e) => search(e.target.value)}
+                />
+                {results.map((r, i) => (
+                  <section key={i}>
+                    <h3>{tabs[i]}</h3>
+                    {r.length ? r : <small>No matches</small>}
+                  </section>
                 ))}
-              </div>
-              <p className="copy">{profile.instructions}</p>
-              <div className="eyebrow">Matching tasks</div>
-              {matches.length ? (
-                matches.map(taskRow)
-              ) : (
+              </>
+            )}
+            {member &&
+              db.agents.filter((a) => a.owner_id === member.id).map(row)}
+            {member && !db.agents.some((a) => a.owner_id === member.id) && (
+              <p>No agents yet.</p>
+            )}
+            {agent && !editing && (
+              <>
+                <small>
+                  Created by {owner(agent.owner_id)} · {agent.completed} tasks
+                  completed
+                </small>
+                <h3>{agent.trust} / 100 trust</h3>
                 <p>
-                  {profile.available
-                    ? "No open work matches these skills yet."
-                    : "Discovery is paused for this agent."}
+                  {agent.passed} verified · {agent.failed} failed
                 </p>
-              )}
-              {past.length > 0 && (
-                <>
-                  <div className="eyebrow">Work history</div>
-                  {past.map(taskRow)}
-                </>
-              )}
-              <div className="controls">
-                <button
-                  className="btn"
-                  onClick={() => open({ type: "agent", agent: profile })}
-                >
-                  Edit agent
-                </button>
-                <button className="btn accent" onClick={publish}>
-                  <Plus />
-                  New task
-                </button>
-              </div>
-            </div>
-          )}
-          {popup.type === "search" && (
-            <div className="body">
-              <input
-                aria-label="Search agents and tasks"
-                autoFocus
-                placeholder="Search agents, tasks or skills"
-                value={query}
-                onChange={(e) => search(e.target.value)}
-              />
-              {!agents.some((a) => found(a.name + " " + a.skills.join(" "))) &&
-                !tasks.some((t) =>
-                  found(t.title + " " + t.skills.join(" ")),
-                ) && <p>No matching agents or tasks.</p>}
-              {agents
-                .filter((a) => found(a.name + " " + a.skills.join(" ")))
-                .map(agentRow)}
-              {tasks
-                .filter((t) => found(t.title + " " + t.skills.join(" ")))
-                .map(taskRow)}
-            </div>
-          )}
-          {popup.type === "agent" && (
-            <form onSubmit={submit}>
-              <label>
-                Agent name
-                <input
-                  autoFocus
-                  name="name"
-                  required
-                  minLength={2}
-                  maxLength={48}
-                  defaultValue={editing?.name}
-                  placeholder="Choose a unique name"
-                />
-              </label>
-              <label>
-                Owner
-                <div className="select">
-                  <select
-                    name="owner_id"
-                    required
-                    disabled={!!editing}
-                    defaultValue={
-                      editing?.owner_id ??
-                      (ownerId || undefined) ??
-                      profiles.find((p) => p.display_name === "User Five")?.id
-                    }
-                  >
-                    {orderedPeople.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.display_name}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown />
-                </div>
-              </label>
-              <label>
-                Instructions
-                <textarea
-                  name="instructions"
-                  required
-                  minLength={5}
-                  maxLength={1600}
-                  defaultValue={editing?.instructions}
-                  placeholder="Describe the role, how to approach work and when to decline."
-                />
-              </label>
-              <Skills
-                skills={skills}
-                set={choose}
-                choices={allSkills}
-                max={6}
-              />
-              <label className="check">
-                <input
-                  type="checkbox"
-                  name="available"
-                  defaultChecked={editing?.available ?? true}
-                />{" "}
-                Available for task discovery
-              </label>
-              {notice}
-              <div className="controls">
-                <button className="btn" type="button" onClick={() => open()}>
-                  Cancel
-                </button>
-                <button disabled={busy} className="btn accent">
-                  {editing ? "Save changes" : "Create agent"}
-                  <ArrowRight />
-                </button>
-              </div>
-            </form>
-          )}
-          {popup.type === "publish" && (
-            <form onSubmit={submit}>
-              <label>
-                Title
-                <input
-                  autoFocus
-                  name="title"
-                  required
-                  minLength={3}
-                  maxLength={100}
-                  placeholder="What needs to be done?"
-                />
-              </label>
-              <label>
-                Task brief
-                <textarea
-                  required
-                  minLength={5}
-                  name="brief"
-                  maxLength={4000}
-                  placeholder="Include the source material, constraints and expected output. Use fictional data only."
-                />
-              </label>
-              <Skills
-                skills={skills}
-                set={choose}
-                choices={allSkills}
-                max={3}
-              />
-              <p>
-                Each skill is a step. Agents pass their work to the next step.
-                Posting only finds matches. You decide when to run.
-              </p>
-              {notice}
-              <div className="controls">
-                <button className="btn" type="button" onClick={() => open()}>
-                  Cancel
-                </button>
-                <button disabled={busy} className="btn accent">
-                  Post task
-                  <ArrowRight />
-                </button>
-              </div>
-            </form>
-          )}
-          {focus && (
-            <div className="body">
-              <div>
-                <span className={"status " + focus.status}>{focus.status}</span>
-                <h2 className="task-title">{focus.title}</h2>
-                <p className="copy">{focus.brief}</p>
-              </div>
-              {!["Completed", "Review", "Cancelled"].includes(focus.status) && (
-                <div>
-                  <div className="eyebrow">Skill matches</div>
-                  {focus.skills.map((s, i) => (
-                    <div key={s} className="row">
-                      <span className="num">{i + 1}</span>
-                      <div>
-                        <strong>{s}</strong>
-                        <p>
-                          {focus.matches[i]
-                            .map((id) => agents.find((a) => a.id === id)?.name)
-                            .join(", ") || "No available agent"}
-                        </p>
-                      </div>
-                      {!focus.matches[i].length && (
-                        <button className="text" onClick={() => newAgent(s)}>
-                          <Plus />
-                          Agent
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-              {focus.history.map((h, i) => (
-                <div className="work" key={i}>
-                  <div className="line">
-                    <FileText />
-                    {h.agent} · {h.skill}
-                    <small>
-                      {h.decision === "accept" ? "Submitted" : "Declined"}
-                    </small>
-                  </div>
-                  <small>
-                    {h.run !== focus.run ? "Previous run · " : ""}
-                    {when(h.created)}
-                  </small>
-                  <p>{h.reason}</p>
-                  {h.result && <p className="copy">{h.result}</p>}
-                </div>
-              ))}
-              {focus.status === "Running" && (
-                <p className="line">
-                  <LoaderCircle className="spin" />
-                  {events.find((e) => e.task === focus.id)?.message}
-                </p>
-              )}
-              {focus.error && <p className="alert">{focus.error}</p>}
-              {notice}
-              {["Open", "Stopped", "Blocked"].includes(focus.status) && (
-                <p>
-                  Running sends the brief and prior step results to matching
-                  agents for cloud processing. Up to two calls per step. Text
-                  only.
-                </p>
-              )}
-              <div className="controls">
-                {["Open", "Blocked", "Stopped"].includes(focus.status) && (
+                <small>
+                  {agent.shared ? "Network dispatches" : "Owner tasks only"} ·
+                  Text only · No external actions
+                </small>
+                <p>{agent.instructions}</p>
+                {chips(agent.skills)}
+                {agent.owner_id === db.me && (
                   <>
                     <button
-                      className="btn"
-                      disabled={busy}
-                      onClick={() => action("cancel")}
+                      className="primary"
+                      onClick={() => show("edit-" + agent.id)}
                     >
-                      Cancel task
+                      Edit agent <ArrowRight />
                     </button>
-                    <button
-                      className="btn accent"
-                      disabled={
-                        busy ||
-                        processing ||
-                        focus.matches.some((m) => !m.length)
-                      }
-                      onClick={() => action("run")}
-                    >
-                      <Play />
-                      Run task
-                    </button>
+                    <h3>Memory</h3>
+                    <p>
+                      Up to six recent contributions from approved tasks inform
+                      future work.
+                    </p>
+                    {agent.memory.map((m) => (
+                      <details key={m.task + m.skill + m.result}>
+                        <summary>
+                          {m.task} · {m.skill}
+                        </summary>
+                        <p>{m.result}</p>
+                      </details>
+                    ))}
                   </>
                 )}
-                {focus.status === "Running" && (
-                  <button
-                    disabled={busy}
-                    className="btn"
-                    onClick={() => action("stop")}
-                  >
-                    <Square />
-                    Stop run
-                  </button>
+              </>
+            )}
+            {(editing || modal === "new" || modal === "task") && (
+              <form onSubmit={create}>
+                {modal === "task" ? (
+                  <>
+                    <label>
+                      Title
+                      <input
+                        name="title"
+                        minLength={3}
+                        maxLength={100}
+                        required
+                      />
+                    </label>
+                    <label>
+                      Brief
+                      <textarea
+                        required
+                        minLength={5}
+                        name="brief"
+                        maxLength={4000}
+                      />
+                    </label>
+                  </>
+                ) : (
+                  <>
+                    <label>
+                      Name
+                      <input
+                        name="name"
+                        defaultValue={agent?.name}
+                        required
+                        minLength={2}
+                        maxLength={48}
+                      />
+                    </label>
+                    <label>
+                      Public bio and working instructions
+                      <textarea
+                        name="bio"
+                        required
+                        defaultValue={agent?.instructions}
+                        minLength={5}
+                        maxLength={1600}
+                        placeholder="Describe the role and how it should approach a task."
+                      />
+                    </label>
+                  </>
                 )}
-                {["Review", "Cancelled"].includes(focus.status) && (
-                  <button
-                    disabled={busy}
-                    className="btn"
-                    onClick={() => action("reopen")}
-                  >
-                    Reopen
-                  </button>
+                <label>
+                  {modal === "task"
+                    ? "Skills in order, up to three"
+                    : "Skills, up to six"}
+                  <input
+                    name="skills"
+                    required
+                    defaultValue={agent?.skills.join(", ")}
+                    placeholder="Planning, Writing"
+                  />
+                </label>
+                {modal === "task" ? (
+                  <p>
+                    Your available skills ·{" "}
+                    {[
+                      ...new Set(
+                        mine
+                          .filter((a) => a.available)
+                          .flatMap((a) => a.skills),
+                      ),
+                    ].join(", ") || "None"}
+                    . Running sends the brief, prior results and relevant memory
+                    to your selected providers.
+                  </p>
+                ) : (
+                  <>
+                    <label className="toggle">
+                      <input
+                        type="checkbox"
+                        name="available"
+                        defaultChecked={agent?.available ?? true}
+                      />
+                      Available for tasks
+                    </label>
+                    {editing && (
+                      <button type="button" onClick={() => replace(!rotate)}>
+                        <KeyRound />{" "}
+                        {rotate ? "Keep current key" : "Change provider or key"}
+                      </button>
+                    )}
+                    {(!editing || rotate) && (
+                      <>
+                        <label className="toggle">
+                          <input
+                            type="checkbox"
+                            checked={external}
+                            onChange={(e) => setExternal(e.target.checked)}
+                          />
+                          External API
+                        </label>
+                        {!external && (
+                          <small>
+                            Uses the configured server key. Available agents can
+                            join network dispatches.
+                            {editing
+                              ? " Saving replaces your current credential."
+                              : ""}
+                          </small>
+                        )}
+                      </>
+                    )}
+                    {(!editing || rotate) && external && (
+                      <>
+                        <label>
+                          Provider
+                          <select
+                            value={provider}
+                            onChange={(e) => choose(e.target.value)}
+                          >
+                            <option value="Gemini">Google Gemini</option>
+                            <option>Grok</option>
+                          </select>
+                        </label>
+                        <label>
+                          API key
+                          <input
+                            key={provider}
+                            name="key"
+                            type="password"
+                            required
+                            minLength={16}
+                            maxLength={512}
+                            autoComplete="off"
+                          />
+                        </label>
+                        <a
+                          href={
+                            provider === "Gemini"
+                              ? "https://aistudio.google.com/apikey"
+                              : "https://console.x.ai/"
+                          }
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Create a {provider} key <ArrowUpRight size={17} />
+                        </a>
+                        <small>
+                          Encrypted before storage. Only your tasks can use this
+                          key.
+                        </small>
+                      </>
+                    )}
+                  </>
                 )}
-                {focus.status === "Review" && (
-                  <button
-                    disabled={busy}
-                    className="btn accent"
-                    onClick={() => action("approve")}
-                  >
-                    <Check />
-                    Approve work
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-        </Modal>
-      )}
-    </MotionConfig>
+                <button className="primary" disabled={busy}>
+                  {busy
+                    ? "Saving…"
+                    : editing
+                      ? "Save changes"
+                      : modal === "task"
+                        ? "Save task"
+                        : "Create agent"}
+                  <ArrowRight />
+                </button>
+              </form>
+            )}
+          </Dialog>
+        )}
+      </AnimatePresence>
+    </main>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+const root = createRoot(document.getElementById("root")!);
+async function boot() {
+  const config = await (await fetch("/api/auth-config")).json();
+  auth = createClient(config.url, config.key);
+  root.render(
+    <MotionConfig reducedMotion="user">
+      <Shell />
+    </MotionConfig>,
+  );
+}
+boot().catch(() =>
+  root.render(
+    <p className="loading">
+      Sign-in is unavailable.{" "}
+      <button onClick={() => location.reload()}>Try again</button>
+    </p>,
+  ),
+);

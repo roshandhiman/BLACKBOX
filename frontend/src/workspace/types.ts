@@ -12,6 +12,13 @@ export interface Agent {
   created: string;
 }
 export interface Work {
+  check?: string;
+  path?: string;
+  minutes?: number;
+  open_roads?: string[];
+  signature?: string;
+  valid?: boolean;
+  handoff?: string;
   run: string;
   agent: string;
   agent_id: string;
@@ -22,7 +29,39 @@ export interface Work {
 
   created: string;
 }
+export type Message = {
+  id: string;
+  run?: string;
+  at: string;
+  kind: string;
+  actor?: string;
+  name: string;
+  target?: string;
+  to?: string;
+  content: string;
+  vote?: string;
+  call?: string;
+  blocked?: boolean;
+};
 export interface Task {
+  checkpoint?: string;
+  guided?: boolean;
+  fallback?: { run: string; road: string; path: string; minutes: number };
+  draining?: boolean;
+  active?: string;
+  room?: Message[];
+  sessions?: {
+    run: string;
+    start: string;
+    end?: string;
+    seconds?: number;
+    outcome?: string;
+  }[];
+  incidents?: Record<
+    string,
+    { guest: { id: string; name: string }; status: string; votes: Message[] }
+  >;
+  discussion_enabled?: boolean;
   id: string;
   title: string;
   brief: string;

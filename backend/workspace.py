@@ -410,9 +410,12 @@ def contingency(ident, run, prior):
         if result != "Passed":
             save(db)
             raise ModelError("Backup plan could not be verified. " + result)
-        task["fallback"] = dict(
-            run=run, road=road, path=reply.path, minutes=reply.minutes
-        )
+        task["fallback"] = {
+            "run": run,
+            "road": road,
+            "path": reply.path,
+            "minutes": reply.minutes,
+        }
         task["room"][-1]["plan"] = task["fallback"]
         task.pop("active", None)
         save(db)
@@ -701,8 +704,9 @@ def transition(
     ],
     background: BackgroundTasks,
     user: Annotated[dict, Depends(identity)],
-    options: RunOptions = RunOptions(),
+    options: RunOptions | None = None,
 ):
+    options = options or RunOptions()
     with lock:
         db = read()
         task = find(db["tasks"], ident)
