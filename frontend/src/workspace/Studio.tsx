@@ -1,19 +1,16 @@
+import { title, role, status, nextAction } from "./Guide";
 import { Room, Timer } from "./Room";
 import { useState } from "react";
 import { motion } from "motion/react";
 import {
-  Activity,
   ArrowUpRight,
   Download,
-  MapPin,
-  Network,
   Play,
   Search,
   ShieldCheck,
   Square,
   TriangleAlert,
   Check,
-  Route,
 } from "lucide-react";
 import type { Task, Log, Agent } from "./types";
 export type Ranked = Agent & {
@@ -29,7 +26,7 @@ type Props = {
   tasks: Mission[];
   events: Log[];
   agents: Ranked[];
-  active?: Mission;
+  active: Mission;
   choose: (id: string) => void;
   show: (id: string) => void;
   send: (url: string, body: unknown) => Promise<void>;
@@ -129,9 +126,9 @@ export function Directory({
       <details>
         <summary>How trust works</summary>
         <p>
-          Agents start at 20. Each distinct verified dispatch earns one credit
+          Agents start at 20. Each distinct verified delivery earns one credit
           after approval. A wrong submission counts twice against the score and
-          prevents credit on that dispatch. Repeated attempts count once. An
+          prevents credit on that delivery. Repeated attempts count once. An
           incorrect bulletin counts as a failure only after two verified workers
           vote to remove the reporter. Declines and outages have no weight.
         </p>
@@ -218,14 +215,14 @@ function RecordView({ task, events }: { task: Mission; events: Log[] }) {
   return (
     <aside className="logbook">
       <header>
-        <h3>Run record</h3>
+        <h3>Activity timeline</h3>
         <button onClick={download} aria-label="Export JSON" title="Export JSON">
           <Download size={19} />
         </button>
       </header>
       <div className="scrub">
         <button onClick={() => set(position === null ? 1 : null)}>
-          {position === null ? "Replay" : "Latest"}
+          {position === null ? "From start" : "Latest"}
         </button>
         <input
           aria-label="Replay timeline"
@@ -250,7 +247,13 @@ function RecordView({ task, events }: { task: Mission; events: Log[] }) {
               key={e.id}
             >
               <small>{new Date(e.created).toLocaleTimeString()}</small>
-              {e.message}
+              {task.case
+                ? e.message
+                    .replaceAll(task.title, title(task))
+                    .replace(/\bDispatch\b/g, "Route planning")
+                    .replace(/\bSurvey\b/g, "Road check")
+                    .replace(/\bAudit\b/g, "Time check")
+                : e.message}
             </motion.p>
           ))}
       </div>
@@ -288,287 +291,242 @@ export function Studio({
           .at(-1)?.path;
   return (
     <section className="studio">
-      <header className="metrics">
-        <span>
-          <Network /> {agents.filter((a) => a.available && a.shared).length}{" "}
-          network agents
-        </span>
-        <span>
-          <Activity /> {tasks.filter((t) => t.status === "Running").length}{" "}
-          running
-        </span>
-        <span>
-          <ShieldCheck />
-          {tasks.filter((t) => t.status === "Completed").length} approved
-        </span>
-      </header>
-      {!t ? (
-        <div className="startRun">
-          <section>
-            <small>THREE-AGENT WORKSPACE</small>
-            <h2>
-              Find the fastest
-              <br />
-              open route.
-            </h2>
-            <p>
-              Start with a fresh road map. The team will survey closures, plan a
-              delivery and check the travel time. You control when it runs.
-            </p>
+      <header className="switcher">
+        <select
+          aria-label="Choose task"
+          value={t.id}
+          onChange={(e) => choose(e.target.value)}
+        >
+          {tasks.map((task) => (
+            <option key={task.id} value={task.id}>
+              {title(task)}
+              {task.id !== t.id ? " · " + status(task.status) : ""}
+            </option>
+          ))}
+        </select>
+        <strong>{status(t.status)}</strong>
+        <Timer key={t.id} task={t} />
+
+        {(t.case || t.skills.length > 1) &&
+          ["Open", "Stopped", "Blocked"].includes(t.status) && (
+            <label className="guide">
+              <input
+                type="checkbox"
+                checked={guided}
+                onChange={(e) => setGuided(e.target.checked)}
+              />
+              Pause after each step
+            </label>
+          )}
+        {t.case && ["Open", "Stopped", "Blocked"].includes(t.status) && (
+          <label className="guide">
+            <input
+              type="checkbox"
+              checked={challenge}
+              onChange={(e) => setChallenge(e.target.checked)}
+            />
+            Test an outdated report
+          </label>
+        )}
+        <div className="buttons">
+          {["Open", "Stopped", "Blocked"].includes(t.status) && (
             <button
               className="primary"
               disabled={busy}
-              onClick={() => send("/delivery", {})}
+              onClick={() => run("run")}
             >
-              <Route />
-              Create dispatch
+              <Play />
+              {t.status === "Open" ? "Start task" : "Restart task"}
             </button>
-          </section>
-          <div className="pipeline">
-            {["Survey", "Dispatch", "Audit"].map((s, i) => (
-              <motion.div
-                key={s}
-                initial={{ x: 24, opacity: 0 }}
-                animate={{ x: 0, opacity: 1 }}
-                transition={{ delay: 0.1 * i }}
-              >
-                <span>0{i + 1}</span>
-                {s}
-                <MapPin />
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      ) : (
-        <>
-          <header className="switcher">
-            <select
-              aria-label="Choose task"
-              value={t.id}
-              onChange={(e) => choose(e.target.value)}
-            >
-              {tasks.map((task) => (
-                <option key={task.id} value={task.id}>
-                  {task.title} · {task.status}
-                </option>
-              ))}
-            </select>
-            <strong>{t.status}</strong>
-            <Timer key={t.id} task={t} />
-
-            {["Open", "Stopped", "Blocked"].includes(t.status) && (
-              <label className="guide">
-                <input
-                  type="checkbox"
-                  checked={guided}
-                  onChange={(e) => setGuided(e.target.checked)}
-                />
-                Review handoffs
-              </label>
-            )}
-            {t.case && ["Open", "Stopped", "Blocked"].includes(t.status) && (
-              <label className="guide">
-                <input
-                  type="checkbox"
-                  checked={challenge}
-                  onChange={(e) => setChallenge(e.target.checked)}
-                />
-                Stale feed challenge
-              </label>
-            )}
-            <div className="buttons">
-              {["Open", "Stopped", "Blocked"].includes(t.status) && (
-                <button
-                  className="primary"
-                  disabled={busy}
-                  onClick={() => run("run")}
-                >
-                  <Play />
-                  Run task
-                </button>
-              )}
-              {["Open", "Stopped", "Blocked"].includes(t.status) && (
-                <button disabled={busy} onClick={() => run("cancel")}>
-                  Cancel
-                </button>
-              )}
-              {t.status === "Cancelled" && (
-                <button disabled={busy} onClick={() => run("reopen")}>
-                  Reopen
-                </button>
-              )}
-              {t.status === "Running" && (
-                <button
-                  disabled={busy}
-                  className="secondary"
-                  onClick={() => run("pause")}
-                >
-                  Pause
-                </button>
-              )}
-              {t.status === "Paused" && (
-                <button
-                  className="primary"
-                  disabled={busy || t.draining}
-                  onClick={() => run("resume")}
-                >
-                  {t.draining
-                    ? "Finishing current request…"
-                    : t.checkpoint
-                      ? "Continue · " + t.checkpoint
-                      : "Resume"}
-                </button>
-              )}
-              {["Paused", "Running"].includes(t.status) && (
-                <button
-                  disabled={busy}
-                  className="primary"
-                  onClick={() => run("stop")}
-                >
-                  <Square />
-                  Stop
-                </button>
-              )}
-              {t.status === "Review" && (
-                <>
-                  <button
-                    className="primary"
-                    disabled={busy}
-                    onClick={() => run("approve")}
-                  >
-                    <Check />
-                    Approve
-                  </button>
-                  <button disabled={busy} onClick={() => run("reopen")}>
-                    Request rework
-                  </button>
-                </>
-              )}
-              {t.case &&
-                t.case.closed.length === 1 &&
-                ["Running", "Paused", "Review"].includes(t.status) && (
-                  <button disabled={busy} onClick={() => run("interrupt")}>
-                    <TriangleAlert size={17} />
-                    Close another road
-                  </button>
-                )}
-            </div>
-          </header>
-          {t.status === "Paused" && t.checkpoint !== "Guest review" && (
-            <input
-              className="coach"
-              maxLength={400}
-              aria-label="Coaching note"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Optional feedback for the team before continuing…"
-            />
           )}
-          {t.error && <p role="alert">{t.error}</p>}
-          <Room
-            task={t}
-            agents={agents}
-            show={show}
-            busy={busy}
-            send={send}
-            report={<RecordView key={t.id} task={t} events={events} />}
-            roster={
-              <aside className="roster">
-                <h3>Team selection</h3>
-                {t.skills.map((skill, i) => {
-                  const match = rows.find(
-                    (r) =>
-                      r.skill === skill &&
-                      r.decision === "accept" &&
-                      (!r.check || r.check === "Passed"),
-                  );
-                  return (
-                    <section key={skill}>
-                      <small>
-                        {skill} · {match ? "Submitted" : "Eligible"}
-                      </small>
-                      {(match ? [match.agent_id] : t.matches[i]).map((id) => {
-                        const a = agents.find((a) => a.id === id);
-                        return (
-                          <button key={id} onClick={() => show(id)}>
-                            {a?.name}
-                            <span>{a?.trust} trust</span>
-                          </button>
-                        );
-                      })}
-                      {!match && !t.matches[i].length && (
-                        <p>No available match</p>
-                      )}
-                    </section>
-                  );
-                })}
-              </aside>
-            }
-            results={
-              <section className="mission">
-                <h2>{t.title}</h2>
-                <p>{t.brief}</p>
-                {t.fallback && t.fallback.run === t.run && (
-                  <div className="proof">
-                    If {t.fallback.road} closes · {t.fallback.path} ·{" "}
-                    {t.fallback.minutes} min
-                  </div>
-                )}
-                {t.history
-                  .slice()
-                  .reverse()
-                  .map((r) => (
-                    <details key={r.created} open={r.run === t.run}>
-                      <summary>
-                        {r.agent} · {r.skill} · {r.check || r.decision}
-                      </summary>
-                      {r.valid && r.check === "Passed" && (
-                        <div className="proof">
-                          <ShieldCheck size={18} />
-                          {r.skill === "Survey"
-                            ? r.open_roads?.join(" · ")
-                            : r.path?.split("").join(" → ") +
-                              " · " +
-                              r.minutes +
-                              " min"}
-                        </div>
-                      )}
-                      <p>{r.reason}</p>
-                      <p>{r.result}</p>
-                      {r.handoff && <p>Handoff · {r.handoff}</p>}
-                      {r.signature && (
-                        <small>
-                          {r.valid ? "Receipt verified" : "Invalid receipt"} ·{" "}
-                          {r.signature.slice(0, 14)}
-                        </small>
-                      )}
-                    </details>
-                  ))}
-              </section>
-            }
-          >
-            {t.case ? (
-              <>
-                <div className="mapCaption">
-                  <b>Fastest open route · A → D</b>
-                  <span>
-                    {path ? path.split("").join(" → ") : "Awaiting plan"}
-                  </span>
-                </div>
-                <MapView data={t.case} path={path} />
-              </>
-            ) : (
-              <p>{t.brief}</p>
+          {["Open", "Stopped", "Blocked"].includes(t.status) && (
+            <button disabled={busy} onClick={() => run("cancel")}>
+              Cancel
+            </button>
+          )}
+          {t.status === "Cancelled" && (
+            <button disabled={busy} onClick={() => run("reopen")}>
+              Reopen
+            </button>
+          )}
+          {t.status === "Running" && (
+            <button
+              disabled={busy}
+              className="secondary"
+              onClick={() => run("pause")}
+            >
+              Pause
+            </button>
+          )}
+          {t.status === "Paused" && (
+            <button
+              className="primary"
+              disabled={busy || t.draining}
+              onClick={() => run("resume")}
+            >
+              {t.draining
+                ? "Finishing current request…"
+                : t.checkpoint
+                  ? "Next · " + (t.case ? role(t.checkpoint) : t.checkpoint)
+                  : "Resume"}
+            </button>
+          )}
+          {["Paused", "Running"].includes(t.status) && (
+            <button
+              disabled={busy}
+              className="primary"
+              onClick={() => run("stop")}
+            >
+              <Square />
+              Stop
+            </button>
+          )}
+          {t.status === "Review" && (
+            <>
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() => run("approve")}
+              >
+                <Check />
+                Approve
+              </button>
+              <button disabled={busy} onClick={() => run("reopen")}>
+                Reopen for changes
+              </button>
+            </>
+          )}
+          {t.case &&
+            t.case.closed.length === 1 &&
+            ["Running", "Paused", "Review"].includes(t.status) && (
+              <button disabled={busy} onClick={() => run("interrupt")}>
+                <TriangleAlert size={17} />
+                Stop & close a road
+              </button>
             )}
-            <small className="quota">
-              {t.case
-                ? "Up to eight model calls before retries. A stale feed can reduce the reporter’s trust if the team verifies a false claim. "
-                : "Calls use model quota. "}
-              Pausing discards pending replies.
-            </small>
-          </Room>
-        </>
+        </div>
+      </header>
+      <div className="nextAction" role="status">
+        {nextAction(t)}
+      </div>
+      {t.status === "Paused" && t.checkpoint !== "Guest review" && (
+        <input
+          className="coach"
+          maxLength={400}
+          aria-label="Coaching note"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder="Optional feedback for the team before continuing…"
+        />
       )}
+      {t.error && <p role="alert">{t.error}</p>}
+      <Room
+        task={t}
+        agents={agents}
+        show={show}
+        busy={busy}
+        send={send}
+        report={<RecordView key={t.id} task={t} events={events} />}
+        roster={
+          <aside className="roster">
+            <h3>Team selection</h3>
+            {t.skills.map((skill, i) => {
+              const match = rows.find(
+                (r) =>
+                  r.skill === skill &&
+                  r.decision === "accept" &&
+                  (!r.check || r.check === "Passed"),
+              );
+              return (
+                <section key={skill}>
+                  <small>
+                    {t.case ? role(skill) : skill} ·{" "}
+                    {match ? "Submitted" : "Eligible"}
+                  </small>
+                  {(match ? [match.agent_id] : t.matches[i]).map((id) => {
+                    const a = agents.find((a) => a.id === id);
+                    return (
+                      <button key={id} onClick={() => show(id)}>
+                        {a?.name}
+                        <span>{a?.trust} trust</span>
+                      </button>
+                    );
+                  })}
+                  {!match && !t.matches[i].length && <p>No available match</p>}
+                </section>
+              );
+            })}
+          </aside>
+        }
+        results={
+          <section className="mission">
+            <h2>{title(t)}</h2>
+            <p>{t.brief}</p>
+            {!rows.length && (
+              <p>Results appear here when an agent finishes a step.</p>
+            )}
+            {t.fallback && t.fallback.run === t.run && (
+              <div className="proof">
+                If {t.fallback.road} closes · {t.fallback.path} ·{" "}
+                {t.fallback.minutes} min
+              </div>
+            )}
+            {t.history
+              .slice()
+              .reverse()
+              .map((r) => (
+                <details key={r.created} open={r.run === t.run}>
+                  <summary>
+                    {r.agent} · {t.case ? role(r.skill) : r.skill} ·{" "}
+                    {r.check || r.decision}
+                  </summary>
+                  {r.valid && r.check === "Passed" && (
+                    <div className="proof">
+                      <ShieldCheck size={18} />
+                      {r.skill === "Survey"
+                        ? r.open_roads?.join(" · ")
+                        : r.path?.split("").join(" → ") +
+                          " · " +
+                          r.minutes +
+                          " min"}
+                    </div>
+                  )}
+                  <p>{r.reason}</p>
+                  <p>{r.result}</p>
+                  {r.handoff && <p>For the next agent · {r.handoff}</p>}
+                  {r.signature && (
+                    <small>
+                      {r.valid ? "Receipt verified" : "Invalid receipt"} ·{" "}
+                      {r.signature.slice(0, 14)}
+                    </small>
+                  )}
+                </details>
+              ))}
+          </section>
+        }
+      >
+        {t.case ? (
+          <>
+            <div className="mapCaption">
+              <b>Fastest open route · A → D</b>
+              <span>{path ? path.split("").join(" → ") : "Awaiting plan"}</span>
+            </div>
+            <MapView data={t.case} path={path} />
+          </>
+        ) : (
+          <p>{t.brief}</p>
+        )}
+        {["Open", "Stopped", "Blocked"].includes(t.status) && (
+          <small className="quota">
+            {t.case
+              ? (challenge
+                  ? "The fourth agent gets an old map. A proven error and two removal votes lower its trust."
+                  : "The fourth agent gets the current map. Turn on the test to give it an old one.") +
+                " Uses up to 8 model calls before retries."
+              : "Calls use model quota."}
+          </small>
+        )}
+      </Room>
     </section>
   );
 }

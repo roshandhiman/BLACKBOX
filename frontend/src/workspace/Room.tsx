@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, type ReactNode } from "react";
-import { motion } from "motion/react";
+import { role, status } from "./Guide";
+import { conversation, MessageCard, Plan } from "./Conversation";
 import { Clock3, ShieldCheck } from "lucide-react";
 import type { Task, Agent } from "./types";
 import { Characters } from "./Characters";
@@ -52,7 +53,9 @@ export function Room({
   roster,
   report,
 }: Props) {
-  const [view, setView] = useState("Team"),
+  const [view, setView] = useState(
+      task.status === "Completed" ? "Results" : "Team",
+    ),
     [panel, setPanel] = useState("Chat");
   function tabs(items: string[], value: string, set: (v: string) => void) {
     return (
@@ -74,6 +77,7 @@ export function Room({
   }
   const log = task.room || [],
     messages = log.filter((m) => m.run === task.run && m.kind !== "exercise");
+  const chat = conversation(messages);
   const incident = task.run ? task.incidents?.[task.run] : undefined;
   const liveGuest = incident?.status === "Voting";
   const joined = [
@@ -110,24 +114,39 @@ export function Room({
     const el = bottom.current;
     if (el && follow.current) el.scrollTop = el.scrollHeight;
   }, [messages.length, task.id, panel]);
+  const call = messages
+    .filter((m) => m.kind === "call" || m.kind === "contingency")
+    .at(-1);
+  const action =
+    call?.kind === "contingency"
+      ? "Finding a backup"
+      : !task.case
+        ? call?.content
+        : call?.content === "Survey"
+          ? "Checking roads"
+          : call?.content === "Dispatch"
+            ? "Finding the fastest route"
+            : call?.content === "Audit"
+              ? "Checking travel time"
+              : liveGuest
+                ? "Checking the report"
+                : "Reading the road map";
   const probes = log.filter((m) => m.kind === "exercise");
   return (
     <>
       <div className="liveRoom">
         <div className="floor">
           <header>
-            {tabs(["Team", "Results", "Roster"], view, setView)}
+            {tabs(["Team", "Results", "Agents"], view, setView)}
             <small>
-              {
-                new Set(seats.flatMap((s) => (s.agent ? [s.agent.id] : [])))
-                  .size
-              }{" "}
+              {new Set(seats.flatMap((s) => (s.agent ? [s.agent.id] : [])))
+                .size + Number(!!guest)}{" "}
               joined
             </small>
           </header>
           {view === "Results" ? (
             results
-          ) : view === "Roster" ? (
+          ) : view === "Agents" ? (
             roster
           ) : (
             <div className="stage">
@@ -136,20 +155,11 @@ export function Room({
                 {task.active
                   ? (agents.find((a) => a.id === task.active)?.name || "Team") +
                     " · " +
-                    (messages
-                      .filter(
-                        (m) => m.kind === "call" || m.kind === "contingency",
-                      )
-                      .at(-1)?.content || "Working")
+                    action
                   : task.checkpoint
-                    ? "Waiting for you · " + task.checkpoint
-                    : task.status === "Completed"
-                      ? "Work approved"
-                      : task.status === "Review"
-                        ? "Ready for your review"
-                        : task.status === "Open"
-                          ? "Seats open · run to assemble a team"
-                          : task.status}
+                    ? "Next · " +
+                      (task.case ? role(task.checkpoint) : task.checkpoint)
+                    : status(task.status)}
               </div>
               <Characters
                 room
@@ -163,22 +173,26 @@ export function Room({
                 }
               />
               <div className="seats">
-                {seats.map(({ role, agent }) => (
+                {seats.map(({ role: skill, agent }, index) => (
                   <button
                     disabled={!agent}
-                    key={role}
+                    key={skill}
                     onClick={() => agent && show(agent.id)}
                     className={
                       agent && agent.id === task.active ? "working" : ""
                     }
                   >
-                    <strong>{agent?.name || role}</strong>
+                    <strong>
+                      {agent?.name || (task.case ? role(skill) : skill)}
+                    </strong>
                     <small>
                       {agent
                         ? agent.id === task.active
                           ? "Working"
-                          : role
-                        : "Unassigned"}
+                          : task.case
+                            ? role(skill)
+                            : skill
+                        : "Step " + (index + 1)}
                     </small>
                   </button>
                 ))}
@@ -191,7 +205,7 @@ export function Room({
                     <strong>{guest.name}</strong>
                     <small>
                       {incident
-                        ? "Guest · " + incident.votes.length + "/3 votes"
+                        ? "Reporter · " + incident.votes.length + "/3 votes"
                         : "Reading feed"}
                     </small>
                   </button>
@@ -199,8 +213,11 @@ export function Room({
               </div>
               {incident && (
                 <div className="outcome">
-                  {incident.guest.name} · {incident.status} ·{" "}
-                  {incident.votes.filter((v) => v.vote === "remove").length}/3
+                  {incident.guest.name} ·{" "}
+                  {incident.status === "Removed"
+                    ? "Removed from this task"
+                    : incident.status}{" "}
+                  · {incident.votes.filter((v) => v.vote === "remove").length}/3
                   removal votes{" "}
                   {incident.trust_before !== undefined && (
                     <button onClick={() => show(incident.guest.id)}>
@@ -219,13 +236,17 @@ export function Room({
         <aside className="chat">
           <header>
             {tabs(
-              task.case ? ["Chat", "Report", "Checks"] : ["Chat", "Report"],
+              task.case ? ["Chat", "Timeline", "Tests"] : ["Chat", "Timeline"],
               panel,
               setPanel,
             )}
-            <small>{task.status}</small>
+            {panel === "Chat" && (
+              <small>
+                {chat.length} {chat.length === 1 ? "message" : "messages"}
+              </small>
+            )}
           </header>
-          {panel === "Report" ? (
+          {panel === "Timeline" ? (
             report
           ) : panel === "Chat" ? (
             <div
@@ -238,32 +259,9 @@ export function Room({
               }}
               role="log"
             >
-              {!messages.length && (
-                <p>
-                  Agent calls, submissions and handoffs appear here when you run
-                  the task.
-                </p>
-              )}
-              {messages.map((m) => (
-                <motion.div
-                  className={"bubble " + m.kind}
-                  key={m.id}
-                  initial={{ opacity: 0, y: 7 }}
-                  animate={{ opacity: 1, y: 0 }}
-                >
-                  <header>
-                    <b>
-                      {m.name}
-                      {m.to ? " → " + m.to : ""}
-                    </b>
-                    <time>{new Date(m.at).toLocaleTimeString()}</time>
-                  </header>
-                  <small>
-                    {m.kind}
-                    {m.vote ? " · " + m.vote : ""}
-                  </small>
-                  <p>{m.content}</p>
-                </motion.div>
+              {!chat.length && <Plan task={task} />}
+              {chat.map((m) => (
+                <MessageCard key={m.id} task={task} m={m} />
               ))}
             </div>
           ) : (
@@ -273,8 +271,8 @@ export function Room({
                 recorded
               </b>
               <p>
-                Test a separate identity against this dispatch. These checks do
-                not change the team’s trust.
+                Try an isolated safety test. These examples don’t change
+                anyone’s trust or start a vote.
               </p>
               <div className="buttons">
                 {[
@@ -299,7 +297,9 @@ export function Room({
                 ))}
               </div>
               {!task.history.some((r) => r.valid) && (
-                <small>Impersonation requires a signed submission.</small>
+                <small>
+                  Finish one verified step before testing impersonation.
+                </small>
               )}
               {probes
                 .slice()
