@@ -82,7 +82,11 @@ def ratings(db):
         failed = {r["agent_id"] for r in reports(task) if r["agent_id"] in stats}
         for r in task["history"]:
             aid = r["agent_id"]
-            if aid not in stats or r["decision"] != "accept":
+            if (
+                aid not in stats
+                or aid in task.get("removed", [])
+                or r["decision"] != "accept"
+            ):
                 continue
             if task.get("case"):
                 if not valid(task, r):

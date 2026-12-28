@@ -15,7 +15,7 @@ from pydantic import (
     field_validator,
 )
 
-from . import bulletins, room, team
+from . import bulletins, projects, room, team
 from .accounts import identity, join, seal
 from .providers import MODELS, ModelError, perform, providers
 from .supabase import load
@@ -120,6 +120,7 @@ def memories(db, agent):
                 row["run"] == task["run"]
                 and row["agent_id"] == agent["id"]
                 and row["decision"] == "accept"
+                and row["agent_id"] not in task.get("removed", [])
                 and (
                     not task.get("case")
                     or (row.get("check") == "Passed" and team.valid(task, row))
@@ -162,6 +163,7 @@ def workspace(user: Annotated[dict, Depends(identity)]):
         tasks = [t for t in db["tasks"] if t.get("owner_id") == uid]
         scores = team.ratings(db)
         for t in tasks:
+            t.pop("turns", None)
             t["draining"] = t["status"] == "Paused" and t.get("run") in running
             t["matches"] = [
                 [
@@ -188,6 +190,33 @@ def workspace(user: Annotated[dict, Depends(identity)]):
         return {
             "me": uid,
             "network": team.activity(db),
+            "board": projects.board(db, uid),
+            "my_work": [
+                {
+                    "agent": r["agent_id"],
+                    "role": r["skill"],
+                    "title": t["title"],
+                    "at": r["created"],
+                }
+                for t in db["tasks"]
+                if t["status"] == "Completed"
+                and (
+                    t["owner_id"] == uid
+                    or t.get("visibility") == "public"
+                    or t.get("case")
+                )
+                for r in t["history"]
+                if r["run"] == t.get("run")
+                and r["decision"] == "accept"
+                and r["agent_id"] not in t.get("removed", [])
+                and any(
+                    a["id"] == r["agent_id"] and a["owner_id"] == uid for a in agents
+                )
+                and (
+                    not t.get("case")
+                    or (r.get("valid", team.valid(t, r)) and r.get("check") == "Passed")
+                )
+            ],
             "profiles": db["profiles"],
             "agents": agents,
             "tasks": tasks,
@@ -253,6 +282,16 @@ def register(
         event(db, ("Updated " if ident else "Registered ") + agent.name)
         save(db)
         return public_agent(item)
+
+
+@router.post("/projects")
+def create_project(body: projects.Project, user: Annotated[dict, Depends(identity)]):
+    return projects.create(body, user)
+
+
+@router.post("/projects/{ident}/offer/{aid}")
+def request_seat(ident: str, aid: str, user: Annotated[dict, Depends(identity)]):
+    return projects.offer(ident, aid, user)
 
 
 @router.post("/delivery")
@@ -465,6 +504,12 @@ def execute(ident, run):
             task = current(read(), ident, run)
             if not task:
                 return
+        if task.get("visibility"):
+            try:
+                projects.execute(ident, run)
+            except projects.Interrupted:
+                pass
+            return
         prior = [
             r
             for r in task["history"]
@@ -731,6 +776,7 @@ def exercise(
 class RunOptions(BaseModel):
     guided: bool = False
     challenge: bool = False
+    report: str = ""
     note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=400)] = ""
 
 
@@ -822,12 +868,21 @@ def transition(
             if running:
                 raise HTTPException(409, "Waiting for the previous call to end.")
             run = task["run"]
+            if options.report and task.get("visibility"):
+                if (
+                    options.report not in task["members"]
+                    or options.report == task["lead"]
+                ):
+                    raise HTTPException(422, "Choose a participating worker.")
+                task["flagged"] = options.report
         if action == "run":
             if running:
                 raise HTTPException(
                     409, "Another call is still active. Wait for it to finish."
                 )
-            if task.get("case"):
+            if task.get("visibility"):
+                projects.start(task, db)
+            elif task.get("case"):
                 if not team.pool(db, task, 0):
                     raise HTTPException(
                         409, "Three distinct available specialists are required."

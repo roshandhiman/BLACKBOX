@@ -409,3 +409,267 @@ def test_guided_team(client):
         assert final["fallback"]["path"] != final["history"][1]["path"]
         assert len(final["sessions"]) == 4
         assert worker.call_count == 8
+
+
+def member(client, name, owner="owner"):
+    record = client.post(
+        BASE + "/agents",
+        json={
+            "name": name,
+            "skills": ["Analysis"],
+            "instructions": "Assess the supplied evidence.",
+        },
+    ).json()
+    if owner != "owner":
+        db = ws.load()
+        if not any(p["id"] == owner for p in db["profiles"]):
+            db["profiles"].append({"id": owner, "display_name": owner})
+        ws.find(db["agents"], record["id"])["owner_id"] = owner
+        ws.save(db)
+    return record["id"]
+
+
+def project(client, lead, **kw):
+    response = client.post(
+        BASE + "/projects",
+        json={
+            "title": "Analyze notes",
+            "brief": "Summarize evidence",
+            "lead": lead,
+            "visibility": "private",
+            **kw,
+        },
+    )
+    assert response.status_code == 200, response.text
+    return response.json()["id"]
+
+
+def test_project_private_checkpoint_and_inputs(client):
+    lead = member(client, "Lead")
+    helper = member(client, "Editor")
+    outsider = member(client, "Another", "other")
+    notes = {
+        "text": "Source material",
+        "links": [{"url": "https://example.org", "title": "Evidence"}],
+    }
+    with patch.object(
+        ws.projects.materials, "read_sources", return_value=notes
+    ) as reader:
+        ident = project(
+            client,
+            lead,
+            search=True,
+            uploads=[{"name": "paper.pdf", "data": "JVBERi0="}],
+        )
+        path = BASE + "/tasks/" + ident
+        calls = []
+
+        def worker(a, job, kind, prior):
+            calls.append(kind)
+            assert a["id"] != outsider
+            assert job["collaboration"]["file_notes"] == "Source material"
+            if kind == "final":
+                assert job["collaboration"]["feedback"] == "Keep it concise"
+            return Decision(
+                decision="accept",
+                invites=[helper, outsider, helper],
+                reason="Evidence checked",
+                result="Output " + kind,
+            )
+
+        with patch.object(ws.projects, "perform", side_effect=worker):
+            client.post(path + "/run", json={"guided": True})
+            info = client.get(BASE).json()
+            task = info["tasks"][0]
+            assert task["status"] == "Paused" and task["members"] == [lead, helper]
+            assert "JVBERi0=" not in str(task)
+            assert client.post(
+                path + "/resume", json={"note": "Keep it concise"}
+            ).is_success
+            assert client.post(path + "/approve").is_success
+        assert reader.call_count == 2
+        assert calls == ["plan", "work", "review", "final"]
+        data = client.get(BASE).json()
+        assert data["tasks"][0]["final"] == "Output final"
+        assert len(data["my_work"]) == 2
+        assert ws.workspace({"id": "other"})["board"] == []
+        assert ws.workspace({"id": "other"})["tasks"] == []
+
+
+def test_public_room_vote_decline_isolation(client):
+    lead = member(client, "Lead")
+    helper, bad, decliner, guest = [
+        member(client, "Worker" + str(i), "other" + str(i)) for i in range(4)
+    ]
+    ident = project(client, lead, visibility="public", exercise=True)
+    offer = BASE + "/projects/" + ident + "/offer/"
+    assert client.post(offer + helper).status_code == 409
+    app.dependency_overrides[ws.identity] = lambda: {"id": "other0"}
+    assert client.post(offer + helper).is_success
+    assert client.post(offer + helper).status_code == 409
+    assert client.post(BASE + "/tasks/" + ident + "/run").status_code == 404
+    app.dependency_overrides[ws.identity] = lambda: {"id": "owner"}
+
+    def worker(a, job, kind, prior):
+        ctx = job["collaboration"]
+        if kind == "plan":
+            assert ctx["candidates"][0]["volunteer"]
+        if kind == "work" and a["id"] == decliner:
+            return Decision(decision="decline", reason="Not a fit", result="")
+        if kind == "final":
+            assert not any(m["id"] == bad for m in ctx["team_messages"])
+        return Decision(
+            decision="accept",
+            reason="Response",
+            result="Work " + kind,
+            invites=[helper, bad, decliner, guest],
+            vote="remove",
+            flag=bad if kind == "review" else "",
+        )
+
+    path = BASE + "/tasks/" + ident
+    with patch.object(ws.projects, "perform", side_effect=worker):
+        assert client.post(path + "/run").is_success
+    task = client.get(BASE).json()["tasks"][0]
+    assert task["status"] == "Review"
+    assert task["removed"] == [bad, guest]
+    assert task["members"] == [lead, helper, bad]
+    assert len(task["reports"]) == 2
+    data = ws.workspace({"id": "other0"})
+    assert not data["tasks"] and "notes" not in data["board"][0]
+    assert "turns" not in data["board"][0]
+    assert client.post(path + "/approve").is_success
+    assert (
+        next(a for a in client.get(BASE).json()["agents"] if a["id"] == bad)[
+            "completed"
+        ]
+        == 0
+    )
+
+
+def test_project_manual_pause_and_owner_report(client):
+    lead = member(client, "Lead")
+    a = member(client, "Writer")
+    b = member(client, "Verifier")
+    ident = project(client, lead)
+    path = BASE + "/tasks/" + ident
+    interrupted = []
+
+    def worker(agent, task, kind, prior):
+        if kind == "work" and not interrupted:
+            interrupted.append(True)
+            assert client.post(path + "/pause").is_success
+            return Decision(decision="accept", reason="Late", result="discard this")
+        if kind == "final":
+            assert all(p["id"] != a for p in task["collaboration"]["team_messages"])
+        return Decision(
+            decision="accept",
+            reason="Checked",
+            result="Response",
+            invites=[a, b],
+            vote="remove",
+        )
+
+    with patch.object(ws.projects, "perform", side_effect=worker):
+        client.post(path + "/run", json={"guided": True})
+        info = client.get(BASE).json()["tasks"][0]
+        assert info["status"] == "Paused" and "discard this" not in str(info)
+        client.post(path + "/resume")
+        assert client.get(BASE).json()["tasks"][0]["checkpoint"] == "Final report"
+        client.post(path + "/resume", json={"report": a})
+        info = client.get(BASE).json()["tasks"][0]
+        assert info["status"] == "Review" and info["removed"] == [a]
+        assert set(info["reports"][0]["votes"]) == {lead, b}
+
+
+def test_project_board_and_offer_privacy(client):
+    lead = member(client, "Lead")
+    peer = member(client, "Visitor", "other")
+    with patch.object(
+        ws.projects.materials,
+        "read_sources",
+        return_value={"text": "private source notes"},
+    ):
+        ident = project(
+            client,
+            lead,
+            visibility="public",
+            uploads=[{"name": "sensitive.pdf", "data": "JVBERi0="}],
+        )
+
+    def worker(a, task, kind, prior):
+        assert not a["memory"]
+        if kind == "offer":
+            assert a["id"] == peer
+            assert "private source notes" not in str(task)
+        return Decision(decision="accept", reason="OK", result="Public post")
+
+    with patch.object(ws.projects, "perform", side_effect=worker):
+        client.post(BASE + "/tasks/" + ident + "/run")
+    board = ws.workspace({"id": "other"})["board"]
+    assert (
+        board
+        and "private source notes" not in str(board)
+        and "sensitive.pdf" not in str(board)
+    )
+
+
+@pytest.mark.parametrize("limit", [1, 2, 3, 4, 5])
+def test_capacity_even_if_model_overinvites(client, limit):
+    lead = member(client, "Lead")
+    peers = [member(client, f"Agent{i}") for i in range(6)]
+    ident = project(client, lead, max_agents=limit)
+
+    def worker(agent, task, kind, prior):
+        if kind == "work" and agent["id"] == peers[0]:
+            return Decision(decision="decline", reason="Unavailable", result="")
+        return Decision(
+            decision="accept",
+            reason="Fit",
+            result="Work",
+            invites=[lead, "unknown", *peers, *peers],
+        )
+
+    with patch.object(ws.projects, "perform", side_effect=worker):
+        client.post(BASE + "/tasks/" + ident + "/run")
+    t = client.get(BASE).json()["tasks"][0]
+    assert t["status"] == "Review"
+    assert t["members"] == [lead, *peers[1:limit]]
+    assert t["max_agents"] == limit
+    assert not any(m["kind"] == "invite" for m in t["room"]) if limit == 1 else True
+
+
+def test_room_limit_includes_guest_and_rejects_invalid_counts(client):
+    lead = member(client, "Lead")
+    peers = [member(client, f"Agent{i}", f"member{i}") for i in range(4)]
+    for limit in (0, 6, True, 2):
+        assert (
+            client.post(
+                BASE + "/projects",
+                json={
+                    "title": "Test",
+                    "brief": "Summary",
+                    "lead": lead,
+                    "visibility": "public",
+                    "exercise": True,
+                    "max_agents": limit,
+                },
+            ).status_code
+            == 422
+        )
+    ident = project(client, lead, visibility="public", exercise=True, max_agents=3)
+
+    def worker(a, task, kind, prior):
+        return Decision(
+            decision="accept",
+            reason="Evidence",
+            result="Task",
+            invites=peers,
+            vote="remove",
+        )
+
+    with patch.object(ws.projects, "perform", side_effect=worker):
+        client.post(BASE + "/tasks/" + ident + "/run")
+    t = client.get(BASE).json()["tasks"][0]
+    assert len(t["members"]) == 2
+    assert len(t["reports"]) == 1 and t["reports"][0]["agent"] not in t["members"]
