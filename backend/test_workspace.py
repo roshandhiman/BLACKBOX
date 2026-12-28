@@ -690,3 +690,52 @@ def test_lab_surfaces_unexpected_acceptance(client):
         result = client.post(BASE + "/safety/quality").json()
         assert result["blocked"] is False
         assert "incorrectly accepted" in result["response"]
+
+
+def test_skill_catalog_and_saved_agent_methods(client):
+    from backend import providers, seed
+
+    catalog = client.get(BASE).json()["skill_catalog"]
+    methods = {s["name"]: s["description"] for s in catalog}
+    assert all(skill in methods for _, _, skills, _ in seed.ROSTER for skill in skills)
+    agent(client, "Author", "writing")
+    a = ws.load()["agents"][0]
+    data = {
+        "name": "Author",
+        "skills": ["Writing", "Editing", "Legacy role"],
+        "instructions": "Write for new readers.",
+    }
+    assert client.put(BASE + "/agents/" + a["id"], json=data).is_success
+    saved = ws.load()["agents"][0]
+    assert saved["skills"] == data["skills"]
+    assert (
+        client.put(
+            BASE + "/agents/" + a["id"], json={**data, "skills": ["writing", "Writing"]}
+        ).status_code
+        == 422
+    )
+    with patch.object(providers.httpx, "post") as post:
+        post.return_value.json.return_value = {
+            "choices": [
+                {
+                    "message": {
+                        "content": '{"decision":"accept","reason":"Ready","result":"Draft"}'
+                    }
+                }
+            ]
+        }
+        providers.perform(
+            saved,
+            {
+                "title": "Article",
+                "brief": "Draft a short article",
+                "skills": saved["skills"],
+                "collaboration": {"team_messages": []},
+                "directive": "Contribute a draft.",
+            },
+            "work",
+            [],
+        )
+        system = post.call_args.kwargs["json"]["messages"][0]["content"]
+        assert methods["Writing"] in system and methods["Editing"] in system
+        assert methods["Research"] not in system and "Legacy role" not in system
