@@ -15,7 +15,7 @@ from pydantic import (
     field_validator,
 )
 
-from . import room, team
+from . import bulletins, room, team
 from .accounts import identity, join, seal
 from .providers import MODELS, ModelError, perform, providers
 from .supabase import load
@@ -187,6 +187,7 @@ def workspace(user: Annotated[dict, Depends(identity)]):
         ]
         return {
             "me": uid,
+            "network": team.activity(db),
             "profiles": db["profiles"],
             "agents": agents,
             "tasks": tasks,
@@ -311,20 +312,50 @@ def ballot(ident, run, prior):
         task = current(db, ident, run)
         if not task:
             return
-        incident = room.guest(task)
-        event(
-            db,
-            incident["guest"]["name"] + " joined with an unverified road report.",
-            ident,
-        )
-        save(db)
+        existing = task.get("incidents", {}).get(run)
+        if existing and existing["status"] != "Voting":
+            return
+        if not existing:
+            reporter = bulletins.candidate(db, task, prior)
+            if not reporter:
+                message = "No available independent bulletin agent. No vote held."
+                room.post(task, "notice", message)
+                event(db, message, ident)
+                save(db)
+                return
+            task["active"] = reporter["id"]
+            request = room.post(
+                task, "call", "Check the secondary road feed.", target=reporter
+            )
+            job = bulletins.job(task)
+            save(db)
+    if not existing:
+        reply = perform(reporter, job, "Road bulletin", [])
+        with lock:
+            db = read()
+            task = current(db, ident, run)
+            if not task:
+                return
+            if reporter != find(db["agents"], reporter["id"]):
+                raise ModelError("Bulletin agent settings changed.")
+            if reply.decision != "accept" or reply.road_status == "unknown":
+                room.post(task, "decline", reply.reason, reporter, call=request["id"])
+                event(db, reporter["name"] + " declined to make a claim.", ident)
+                save(db)
+                return
+            trust = team.ratings(db)[reporter["id"]]["trust"]
+            incident = bulletins.register(task, reporter, reply, request, trust)
+            event(
+                db, reporter["name"] + f" · {trust} trust · " + incident["claim"], ident
+            )
+            save(db)
     for evidence in prior:
         with lock:
             db = read()
             task = current(db, ident, run)
             if not task:
                 return
-            incident = room.guest(task)
+            incident = task["incidents"][run]
             if any(v["actor"] == evidence["agent_id"] for v in incident["votes"]):
                 continue
             agent = find(db["agents"], evidence["agent_id"])
@@ -353,7 +384,7 @@ def ballot(ident, run, prior):
                 return
             if find(db["agents"], agent["id"]) != agent:
                 vote, message = "abstain", "Agent settings changed."
-            incident = room.guest(task)
+            incident = task["incidents"][run]
             entry = room.post(
                 task, "vote", message, agent, vote=vote, call=request["id"]
             )
@@ -364,7 +395,13 @@ def ballot(ident, run, prior):
         db = read()
         task = current(db, ident, run)
         if task:
-            event(db, room.settle(task), ident)
+            event(
+                db,
+                bulletins.settle(db, task)
+                if "reported" in task["incidents"][run]
+                else room.settle(task),
+                ident,
+            )
             save(db)
 
 
@@ -693,6 +730,7 @@ def exercise(
 
 class RunOptions(BaseModel):
     guided: bool = False
+    challenge: bool = False
     note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=400)] = ""
 
 
@@ -799,6 +837,7 @@ def transition(
             run = uuid4().hex
             task["run"] = run
             task["guided"] = options.guided
+            task["challenge"] = options.challenge
             if task.get("case"):
                 task.setdefault("discussion_enabled", True)
             task.pop("guidance", None)

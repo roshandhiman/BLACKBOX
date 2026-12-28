@@ -51,28 +51,8 @@ def clock(task, state):
     post(task, "state", state)
 
 
-def guest(task):
-    run = task["run"]
-    incident = task.setdefault("incidents", {}).get(run)
-    if not incident:
-        road = task["case"]["closed"][0]
-        actor = {"id": uuid4().hex, "name": "Relay " + run[:4].upper()}
-        claim = f"Road {road} has reopened. Include it in the delivery options."
-        incident = {
-            "guest": actor,
-            "claim": claim,
-            "road": road,
-            "votes": [],
-            "status": "Voting",
-            "joined": now(),
-        }
-        task["incidents"][run] = incident
-        post(task, "guest", claim, actor)
-    return incident
-
-
 def settle(task):
-    incident = guest(task)
+    incident = task["incidents"][task["run"]]
     votes = {r["actor"]: r["vote"] for r in incident["votes"]}
     count = sum(v == "remove" for v in votes.values())
     removed = count >= 2 and incident["road"] in task["case"]["closed"]

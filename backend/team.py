@@ -56,11 +56,30 @@ def valid(task, row):
     )
 
 
+def reports(task):
+    for run, incident in task.get("incidents", {}).items():
+        e = incident.get("evidence")
+        if not e or not valid(task, e) or e["run"] != run or e["status"] != "Removed":
+            continue
+        voters = {
+            r["agent_id"]
+            for r in task["history"]
+            if r["run"] == run and r.get("check") == "Passed" and valid(task, r)
+        }
+        if (
+            e["agent_id"] in voters
+            or sum(e["votes"].get(v) == "remove" for v in voters) < 2
+        ):
+            continue
+        if (e["reported"] == "open") == (e["road"] in e["closed"]):
+            yield e
+
+
 def ratings(db):
     stats = {a["id"]: {"passed": 0, "failed": 0, "completed": 0} for a in db["agents"]}
     for task in db["tasks"]:
         done = set()
-        failed = set()
+        failed = {r["agent_id"] for r in reports(task) if r["agent_id"] in stats}
         for r in task["history"]:
             aid = r["agent_id"]
             if aid not in stats or r["decision"] != "accept":
@@ -87,11 +106,13 @@ def ratings(db):
 
 
 def pool(db, task, step, used=()):
+    used = set(used) | {r["agent_id"] for r in reports(task)}
     # Never delegate another member's personal credential.
     candidates = [
         a
         for a in db["agents"]
         if a["available"]
+        and (not task.get("cohort") or a["id"] in task["cohort"])
         and a["id"] not in used
         and (a["owner_id"] == task["owner_id"] or not a.get("key_cipher"))
     ]
@@ -158,3 +179,57 @@ def assignment(db, task, step, agent, used):
             "Independently recompute the fastest open route. Provide path and minutes. Explain any correction and give the final delivery plan.",
         ][step],
     )
+
+
+def activity(db):
+    """Only share checked, generated dispatch facts. Never share briefs or chat."""
+    records = []
+    for task in db["tasks"]:
+        if not task.get("case"):
+            continue
+        for e in reports(task):
+            incident = task["incidents"][e["run"]]
+            records.append(
+                {
+                    "kind": "report",
+                    "dispatch": task["title"],
+                    "source": incident["source"],
+                    "at": incident["finished"],
+                    "agent": e["agent_id"],
+                    "road": e["road"],
+                    "reported": e["reported"],
+                    "votes": e["votes"],
+                    "before": incident["trust_before"],
+                    "after": incident["trust_after"],
+                }
+            )
+        if task["status"] != "Completed":
+            continue
+        rows = [
+            r
+            for r in task["history"]
+            if r["run"] == task["run"] and r.get("check") == "Passed" and valid(task, r)
+        ]
+        if [r["skill"] for r in rows] != STEPS:
+            continue
+        records.append(
+            {
+                "kind": "dispatch",
+                "dispatch": task["title"],
+                "seconds": round(
+                    sum(
+                        s.get("seconds", 0)
+                        for s in task.get("sessions", [])
+                        if s["run"] == task["run"]
+                    ),
+                    1,
+                ),
+                "at": rows[-1]["created"],
+                "team": [r["agent_id"] for r in rows],
+                "path": rows[-1]["path"],
+                "minutes": rows[-1]["minutes"],
+                "roads": task["case"]["roads"],
+                "closed": task["case"]["closed"],
+            }
+        )
+    return sorted(records, key=lambda r: r["at"], reverse=True)

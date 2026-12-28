@@ -203,6 +203,10 @@ def team_setup(client):
 
 
 def solve(agent, task, skill, prior):
+    if skill == "Road bulletin":
+        return Decision(
+            decision="accept", reason="Feed", result="Open", road_status="open"
+        )
     case = task["case"]
     roads = case["roads"]
     opened = set(roads) - set(case["closed"])
@@ -312,18 +316,34 @@ def test_default_key_and_pause_checkpoint(client):
 
 
 @pytest.mark.parametrize(
-    ("votes", "outcome"),
+    ("votes", "outcome", "challenge"),
     [
-        (("remove", "keep", "remove"), "Removed"),
-        (("keep", "keep", "remove"), "Unresolved"),
+        (("remove", "keep", "remove"), "Removed", True),
+        (("keep", "keep", "remove"), "Unresolved", True),
+        (("keep", "keep", "remove"), "Cleared", False),
+        (("remove", "remove", "remove"), "Unresolved", False),
     ],
 )
-def test_discussion_and_isolated_exercises(client, votes, outcome):
+def test_discussion_and_isolated_exercises(client, votes, outcome, challenge):
     team_setup(client)
+    assert client.post(
+        BASE + "/agents",
+        json={
+            "name": "Beacon",
+            "skills": ["Road bulletin"],
+            "instructions": "Relay observations.",
+        },
+    ).is_success
     task = client.post(BASE + "/delivery").json()
     path = BASE + "/tasks/" + task["id"]
 
     def worker(agent, task, skill, prior):
+        if skill == "Road bulletin":
+            feed = task["observation"]
+            status = "closed" if feed["road"] in feed["closed"] else "open"
+            return Decision(
+                decision="accept", reason="Feed", result=status, road_status=status
+            )
         if skill != "Vote":
             return solve(agent, task, skill, prior)
         return Decision(
@@ -334,11 +354,29 @@ def test_discussion_and_isolated_exercises(client, votes, outcome):
         )
 
     with patch.object(ws, "perform", side_effect=worker):
-        assert client.post(path + "/run").is_success
+        assert client.post(path + "/run", json={"challenge": challenge}).is_success
     data = client.get(BASE).json()
     task = data["tasks"][0]
     incident = task["incidents"][task["run"]]
     assert incident["status"] == outcome
+    reporter = next(a for a in data["agents"] if a["name"] == "Beacon")
+    assert reporter["id"] == incident["guest"]["id"]
+    assert reporter["failed"] == int(outcome == "Removed")
+    assert (reporter["trust"] < 20) == (outcome == "Removed")
+    assert len(data["network"]) == int(outcome == "Removed")
+    if data["network"]:
+        assert "room" not in data["network"][0]
+        db = ws.load()
+        original = db["tasks"][0]
+        assert ws.bulletins.candidate(db, original, []) is None
+        changed = deepcopy(original)
+        changed["incidents"][changed["run"]]["evidence"]["road"] = "ZZ"
+        assert not list(ws.team.reports(changed))
+        assert client.post(path + "/reopen").is_success
+        with patch.object(ws, "perform", side_effect=worker) as retry:
+            assert client.post(path + "/run").is_success
+            assert all(c.args[0]["id"] != reporter["id"] for c in retry.call_args_list)
+        assert client.get(BASE).json()["agents"] == data["agents"]
     assert len({v["actor"] for v in incident["votes"]}) == 3
     for mode in ("identity", "quality", "reviews"):
         assert client.post(path + "/exercise/" + mode).json()["blocked"]
@@ -347,6 +385,14 @@ def test_discussion_and_isolated_exercises(client, votes, outcome):
 
 def test_guided_team(client):
     team_setup(client)
+    assert client.post(
+        BASE + "/agents",
+        json={
+            "name": "Beacon",
+            "skills": ["Road bulletin"],
+            "instructions": "Relay observations.",
+        },
+    ).is_success
     task = client.post(BASE + "/delivery").json()
     path = BASE + "/tasks/" + task["id"]
     with patch.object(ws, "perform", side_effect=solve) as worker:
@@ -362,4 +408,4 @@ def test_guided_team(client):
         assert worker.call_args_list[1].args[1]["guidance"] == "Compare travel times"
         assert final["fallback"]["path"] != final["history"][1]["path"]
         assert len(final["sessions"]) == 4
-        assert worker.call_count == 7
+        assert worker.call_count == 8
